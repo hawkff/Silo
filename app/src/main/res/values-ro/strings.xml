@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">Continuă</string>
+    <string name="device_admin_desc">Serviciu de izolare a aplicațiilor</string>
+    <string name="setup_wizard_welcome">Bun venit la Silo</string>
+    <string name="setup_wizard_compatibility">Compatibilitate</string>
+    <string name="setup_wizard_action_required">Actiune necesară</string>
+    <string name="list_item_disabled">[S-a Inghetat] %s</string>
+    <string name="uninstall_app">Dezinstalați</string>
+    <string name="freeze_app">Îngheaţa</string>
+    <string name="unfreeze_app">Dezghețați</string>
+    <string name="launch">Porneste</string>
+    <string name="search">Cauta</string>
+    <string name="settings">Setări</string>
+    <string name="settings_interaction">Interacţiune</string>
+    <string name="settings_cross_profile_file_chooser">Tranzit de fișiere</string>
+    <string name="settings_services">Servicii</string>
+    <string name="settings_about">Despre</string>
+    <string name="settings_version">Versiune</string>
+    <string name="continue_anyway">Continua oricum</string>
+</resources>

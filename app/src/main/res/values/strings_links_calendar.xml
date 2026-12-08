@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cross_profile_links">Links</string>
+    <string name="links_work_to_personal">Work links open in Personal</string>
+    <string name="links_work_to_personal_summary">Silo becomes a choice for opening web links in Work wherever Android offers one, such as an Open with menu or when no default browser is set. Silo shows the address and opens it in Personal only after you confirm. Nothing but the address goes to Personal.</string>
+    <string name="links_personal_to_work">Personal links can open in Work</string>
+    <string name="links_personal_to_work_summary">Silo becomes a choice for opening web links in Personal wherever Android offers one, such as an Open with menu or when no default browser is set. Silo shows the address and opens it in Work only after you confirm. Nothing but the address goes to Work.</string>
+    <string name="links_suspended">On, but suspended: Android doesn’t let these links through right now, for example while sharing into Work is restricted. Turn this off to withdraw the choice.</string>
+
+    <string name="open_link_in_other_profile">Open in the other profile</string>
+    <string name="open_link_in_work_title">Open %s in Work?</string>
+    <string name="open_link_in_work_text">%s\n\nThis full address goes to Work and opens in a work app. Anything in it, such as a sign-in code, goes too.</string>
+    <string name="open_link_in_work_confirm">Open in Work</string>
+    <string name="open_link_work_unreachable">Can’t reach Work. Make sure it’s on and that Personal links can open in Work is still on.</string>
+    <string name="open_link_in_personal_title">Open %s in Personal?</string>
+    <string name="open_link_in_personal_text">%s\n\nThis full address goes to Personal and opens in a personal app. Anything in it, such as a sign-in code, goes too.</string>
+    <string name="open_link_in_personal_confirm">Open in Personal</string>
+    <string name="open_link_personal_unreachable">Can’t reach Personal. Make sure Work links open in Personal is still on.</string>
+    <string name="open_link_no_app">No app here can open this link. Install a browser.</string>
+    <string name="open_link_failed">Couldn’t open this link.</string>
+
+    <string name="work_calendar">Work calendar in Personal</string>
+    <string name="work_calendar_none">No personal app can read work calendar events.</string>
+    <string name="work_calendar_unverified">Not verified: Silo hasn’t read this from Work yet.</string>
+    <string name="work_calendar_every_app">Every personal app can read work calendar events.</string>
+    <string name="work_calendar_revoke">Revoke</string>
+    <string name="work_calendar_revoke_app">Revoke %s</string>
+    <string name="work_calendar_add">Add an app</string>
+    <string name="work_calendar_add_summary">Personal apps that ask for calendar access</string>
+    <string name="work_calendar_no_choices">No other personal app asks for calendar access.</string>
+    <string name="work_calendar_confirm_title">Let %s read work calendar events?</string>
+    <string name="work_calendar_confirm_text">App ID: %1$s\n\n%2$s can read the titles, times and locations of work events, and can keep copies after you revoke this.</string>
+    <string name="work_calendar_allow">Allow</string>
+    <string name="work_calendar_note">An app also needs its Calendar permission, and Android’s setting to show work events in personal apps must be on.</string>
+</resources>

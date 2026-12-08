@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_list_refresh_failed">Couldn’t load personal apps.</string>
+    <string name="app_list_work_refresh_failed">Couldn’t load work apps. If paused, turn on Work apps in Android.</string>
+    <string name="app_list_work_paused">Work apps are paused. Turn them on in Android to see them here.</string>
+    <string name="app_list_retry">Retry</string>
+</resources>

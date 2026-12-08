@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">Siguir</string>
+    <string name="device_admin_desc">Serviciu d\'aislamientu d\'aplicaciones</string>
+    <string name="setup_wizard_welcome">Afáyate en Silo</string>
+    <string name="setup_wizard_compatibility">Compatibilidá</string>
+    <string name="setup_wizard_action_required">Cuasi acabemos</string>
+    <string name="list_item_disabled">[Desactivóse] %s</string>
+    <string name="uninstall_app">Desinstalar</string>
+    <string name="freeze_app">Desactivar</string>
+    <string name="unfreeze_app">Activar</string>
+    <string name="launch">Llanzar</string>
+    <string name="search">Buscar</string>
+    <string name="settings">Axustes</string>
+    <string name="settings_interaction">Interaición</string>
+    <string name="settings_cross_profile_file_chooser">Pasera de ficheros</string>
+    <string name="settings_services">Servicios</string>
+    <string name="settings_about">Tocante a</string>
+    <string name="settings_version">Versión</string>
+    <string name="continue_anyway">Siguir de toes toes</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">Kontynuuj</string>
+    <string name="device_admin_desc">Usługa izolowania aplikacji</string>
+    <string name="setup_wizard_welcome">Witaj w Silo</string>
+    <string name="setup_wizard_compatibility">Kompatybilność</string>
+    <string name="setup_wizard_action_required">Wymagane działanie</string>
+    <string name="list_item_disabled">[Zamrożone] %s</string>
+    <string name="uninstall_app">Odinstaluj</string>
+    <string name="freeze_app">Zamróź</string>
+    <string name="unfreeze_app">Odmróź</string>
+    <string name="launch">Uruchom</string>
+    <string name="search">Szukaj</string>
+    <string name="settings">Ustawienia</string>
+    <string name="settings_interaction">Interakcja</string>
+    <string name="settings_cross_profile_file_chooser">Mostek plików</string>
+    <string name="settings_services">Usługi</string>
+    <string name="settings_about">O aplikacji</string>
+    <string name="settings_version">Wersja</string>
+    <string name="continue_anyway">Tak czy inaczej, kontynuuj</string>
+</resources>

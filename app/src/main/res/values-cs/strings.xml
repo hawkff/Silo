@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">Pokračovat</string>
+    <string name="device_admin_desc">Služba izolace aplikací</string>
+    <string name="setup_wizard_welcome">Vítejte v Silo</string>
+    <string name="setup_wizard_compatibility">Kompatibilita</string>
+    <string name="setup_wizard_action_required">Je vyžadována akce</string>
+    <string name="list_item_disabled">[Zamraženo] %s</string>
+    <string name="uninstall_app">Odinstalovat</string>
+    <string name="freeze_app">Zmrazit</string>
+    <string name="unfreeze_app">Rozmrazit</string>
+    <string name="launch">Spustit</string>
+    <string name="search">Hledat</string>
+    <string name="settings">Nastavení</string>
+    <string name="settings_interaction">Interakce</string>
+    <string name="settings_cross_profile_file_chooser">Výměna souborů</string>
+    <string name="settings_services">Služby</string>
+    <string name="settings_about">O aplikaci</string>
+    <string name="settings_version">Verze</string>
+    <string name="continue_anyway">Přesto pokračovat</string>
+</resources>

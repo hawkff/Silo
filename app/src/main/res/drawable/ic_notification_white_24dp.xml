@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Silo mark cropped to its 56-unit extent plus 2 dp padding: a 20 dp glyph in a 24 dp status bar icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="67.2"
+    android:viewportHeight="67.2">
+    <group android:translateX="-20.4" android:translateY="-20.4">
+        <path android:fillColor="#FFFFFF" android:pathData="@string/silo_mark_top_path" />
+        <path android:fillColor="#FFFFFF" android:pathData="@string/silo_mark_bottom_path" />
+    </group>
+</vector>

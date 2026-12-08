@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="security">Security</string>
+    <string name="work_security">Work profile security</string>
+    <string name="work_security_open_summary">Screenshots, copying, debugging, installs, VPN, links, calendar, lock, certificates and permissions</string>
+    <string name="work_security_restrictions">Restrictions</string>
+    <string name="work_security_screen_capture">Block screenshots</string>
+    <string name="work_security_screen_capture_summary">Work apps can’t be captured in screenshots or screen recordings.</string>
+    <string name="work_security_copy">Block copying out of Work</string>
+    <string name="work_security_copy_summary">Text copied in a work app can’t be pasted in Personal.</string>
+    <string name="work_security_debugging">Block debugging</string>
+    <string name="work_security_debugging_summary">USB debugging and other debugging tools can’t reach work apps.</string>
+    <string name="work_security_unknown_sources">Block unknown sources</string>
+    <string name="work_security_unknown_sources_summary">Only app stores and system installers can install apps in Work. This also blocks Silo: it can’t clone apps or install APK files into Work while this is on. Enabling system apps still works.</string>
+    <string name="install_blocked_unknown_sources">Silo can’t install apps here while Block unknown sources is on.</string>
+    <string name="work_security_not_applied">Android didn’t apply this change.</string>
+    <string name="work_security_unavailable">Can’t reach the work profile. Make sure it’s on, then reopen this screen.</string>
+
+    <string name="always_on_vpn">Always-on VPN</string>
+    <string name="always_on_vpn_app">VPN app</string>
+    <string name="always_on_vpn_off">Off</string>
+    <string name="always_on_vpn_unknown">Unknown</string>
+    <string name="always_on_vpn_app_summary">%1$s\nApp ID: %2$s</string>
+    <string name="always_on_vpn_lockdown">Block connections without VPN</string>
+    <string name="always_on_vpn_lockdown_summary">Work apps connect only through the VPN. If the VPN app stops, work apps have no network. Silo doesn’t freeze the VPN app while it’s set.</string>
+    <string name="always_on_vpn_lockdown_unknown">This Android version didn’t report whether this is on. Choose again to set it.</string>
+    <string name="always_on_vpn_confirm_title">Use %s for always-on VPN?</string>
+    <string name="always_on_vpn_confirm_text">App ID: %s\n\nAndroid starts this VPN for Work without asking you to confirm it. Which traffic it carries depends on the VPN’s own settings; with Block connections without VPN, work apps can’t connect around it.</string>
+    <string name="always_on_vpn_confirm">Turn on</string>
+    <string name="always_on_vpn_note">Lists the VPN apps in Work that support always-on, aren’t frozen and that Silo can see; Android hides most apps without a screen to open from Silo. If yours is missing, use Android’s VPN settings.</string>
+    <string name="always_on_vpn_settings">Open Android’s VPN settings</string>
+
+    <string name="work_security_lock_and_certificates">Lock and certificates</string>
+    <string name="work_lock">Work profile lock</string>
+    <string name="work_lock_separate">Work has its own lock.</string>
+    <string name="work_lock_same">Work uses the screen lock.</string>
+    <string name="work_lock_none">No lock. Set a screen lock or a separate work lock.</string>
+    <string name="work_lock_unknown">This Android version doesn’t report whether Work has its own lock.</string>
+    <string name="work_lock_open">Change in Android’s security settings</string>
+    <string name="work_certificates">Work certificates</string>
+    <string name="work_certificates_summary">Review or turn off certificates in Android’s trusted credentials. Silo doesn’t install certificates.</string>
+    <string name="android_settings_unavailable">This device has no settings screen for this.</string>
+
+    <string name="work_security_permissions">Permissions</string>
+    <string name="permission_policy">When a work app asks for a permission</string>
+    <string name="permission_policy_prompt">Ask</string>
+    <string name="permission_policy_auto_deny">Deny automatically</string>
+    <string name="permission_policy_summary">Permissions an app already has stay. To change them, open the app’s menu on the Work tab and choose Permissions.</string>
+    <string name="permission_watcher">Permission watcher</string>
+    <string name="permission_watcher_summary">Notify when a work app gains a runtime permission, with a Deny action. Android hides apps without a screen to open from Silo, so those aren’t watched.</string>
+    <string name="permission_watcher_paused">On, but Android blocks Silo’s notifications in Work.</string>
+    <string name="permission_watcher_needs_notifications">Silo couldn’t turn on the permission watcher in Work. Make sure notifications for the work copy of Silo are allowed in Android’s settings, then try again.</string>
+    <string name="permission_watcher_channel">Permission watcher</string>
+    <string name="permission_watcher_title">%s gained a permission</string>
+    <string name="permission_watcher_text">%1$s (%2$s)\nApp ID: %3$s</string>
+    <string name="permission_watcher_stale">This alert is out of date. Silo didn’t change anything.</string>
+    <string name="permission_watcher_deny">Deny</string>
+
+    <string name="app_permissions">Permissions</string>
+    <string name="app_permissions_empty">This app doesn’t request runtime permissions.</string>
+    <string name="app_permissions_note">Allow and Deny lock the permission, so it can’t be changed in Android’s settings. Default leaves the choice to you when the app asks.</string>
+    <string name="app_permissions_sensors">On a personal device, Android doesn’t let Silo allow location, camera, microphone or body sensors in Work. You can still deny them.</string>
+    <string name="permission_grant_default">Default</string>
+    <string name="permission_grant_allow">Allow</string>
+    <string name="permission_grant_deny">Deny</string>
+    <string name="permission_grant_choice">%1$s: %2$s</string>
+    <string name="permission_granted">Allowed now</string>
+    <string name="permission_not_granted">Not allowed now</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">Fortsätt</string>
+    <string name="device_admin_desc">App-isoleringstjänst</string>
+    <string name="setup_wizard_welcome">Välkommen till Silo</string>
+    <string name="setup_wizard_compatibility">Kompatibilitet</string>
+    <string name="setup_wizard_action_required">Åtgärd krävs</string>
+    <string name="list_item_disabled">[Frusen] %s</string>
+    <string name="uninstall_app">Avinstallera</string>
+    <string name="freeze_app">Frysa</string>
+    <string name="unfreeze_app">Tina upp</string>
+    <string name="launch">Starta</string>
+    <string name="search">Sök</string>
+    <string name="settings">Inställningar</string>
+    <string name="settings_interaction">Interaktion</string>
+    <string name="settings_cross_profile_file_chooser">File Shuttle</string>
+    <string name="settings_services">Tjänster</string>
+    <string name="settings_about">Om</string>
+    <string name="settings_version">Version</string>
+    <string name="continue_anyway">Fortsätt ändå</string>
+</resources>

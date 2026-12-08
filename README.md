@@ -1,0 +1,248 @@
+# Silo
+
+[<img src="docs/badges/obtainium.png" height="48" alt="Get it on Obtainium">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22xyz.serenitty.silo%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fhawkff%2FSilo%22%2C%22author%22%3A%22hawkff%22%2C%22name%22%3A%22Silo%22%7D)
+
+SHA-256 of the signing certificate:
+
+```
+05:83:C1:95:A5:61:55:B1:3E:3E:D9:C2:50:F6:58:71:C8:05:D9:8E:26:D9:FD:3A:B7:3F:2E:B8:DB:A2:3D:6B
+```
+
+Silo manages an Android work profile. You can run a second copy of an app
+with its own accounts and data, and freeze work apps while you don't use them.
+If you make Silo the device owner of a phone, it can also freeze apps outside
+a work profile and restrict USB file transfer for the whole device.
+
+Silo is a fork of [Shelter](https://gitea.angry.im/PeterCxy/Shelter).
+
+| | | | |
+| :-: | :-: | :-: | :-: |
+| <img src="docs/screenshots/personal-apps.png" width="200" alt="Personal tab listing personal apps with their package names"> | <img src="docs/screenshots/work-apps.png" width="200" alt="Work tab listing cloned work apps, two of them marked Frozen"> | <img src="docs/screenshots/app-actions.png" width="200" alt="Actions sheet for a work app with clone, freeze, launch, Auto freeze and permission options"> | <img src="docs/screenshots/work-profile-security.png" width="200" alt="Work profile security screen with restriction switches and always-on VPN settings"> |
+| Personal apps | Work apps | App actions | Work profile security |
+
+## Contents
+
+- [Setup](#setup)
+- [Features](#features)
+- [Apps in both profiles](#apps-in-both-profiles)
+- [Freezing](#freezing)
+- [Sharing between profiles](#sharing-between-profiles)
+- [Work profile security](#work-profile-security)
+- [VPN](#vpn)
+- [Backups](#backups)
+- [Device owner mode](#device-owner-mode)
+- [Build from source](#build-from-source)
+- [License](#license)
+
+## Setup
+
+Open Silo and read the setup pages. Silo asks Android to create a work profile
+and becomes its profile owner. Inside the work profile, that role gives Silo
+control similar to a device admin. Outside it, Silo has no such control. Silo
+asks for permissions outside the work profile when you turn on a feature that
+needs them.
+
+## Features
+
+The table compares Silo with
+[Shelter](https://gitea.angry.im/PeterCxy/Shelter) and
+[Insular](https://gitlab.com/secure-system/Insular).
+
+| Feature | Silo | Shelter | Insular |
+| --- | :-: | :-: | :-: |
+| Clone apps into a work profile | ✅ | ✅ | ✅ |
+| Freeze and unfreeze work apps | ✅ | ✅ | ✅ |
+| Unfreeze-and-launch home screen shortcut | ✅ | ✅ | ✅ |
+| Freeze marked apps with one tap | ✅ | ✅ | ✅ |
+| Auto freeze on screen lock | ✅ | ✅ | Partial, through Greenify |
+| Freeze notification after launch | ✅ | ❌ | ✅ |
+| Quick Settings tile | ✅ | ❌ | ❌ |
+| Work widgets and cross-profile interaction per app | ✅ | ✅ | ✅ |
+| Cross-profile files | ✅ File Shuttle and picker, both opt-in | ✅ File Shuttle | ✅ Android's file picker |
+| Block personal search of work contacts | ✅ | ✅ | ❌ |
+| Block screenshots, copying out and unknown sources in Work | ✅ | ❌ | ❌ |
+| Block debugging | ✅ | ❌ | ✅ |
+| Default permission policy for work apps | ✅ | ❌ | ❌ |
+| Permission watcher | ✅ | ❌ | Partial, camera, microphone, SMS and location on refreeze |
+| Always-on VPN with lockdown for Work | ✅ | ❌ | ❌ |
+| Web links across profiles | ✅ Both ways, opt-in, confirmed | Partial, Work to Personal, no switch | Partial, Work to Personal, no switch |
+| Work calendar allowlist | ✅ | ❌ | ❌ All personal apps allowed |
+| Encrypted settings export and automatic backups | ✅ | ❌ | ❌ |
+| Freeze apps outside the work profile | ✅ As device owner | ❌ | ✅ Managed Mainland, set up over ADB |
+| Restrict USB file transfer | ✅ As device owner | ❌ | ❌ |
+| Choice of launcher icon | ✅ | ❌ | ❌ |
+| No internet permission | ✅ | ✅ | ✅ F-Droid build |
+| Minimum Android version | 7.0 | 7.0 | 8.1 |
+| Target Android version | 17 | 14 | 14 |
+
+## Apps in both profiles
+
+The Personal and Work tabs list the apps in each profile. Tap an app to open
+its actions.
+
+- Clone an app to the other profile. Cloning installs the same package and
+  doesn't copy the app's data.
+- Install an APK file into Work from the menu.
+- Launch, freeze, unfreeze or uninstall an app.
+- Let a work app show widgets in Personal. On Android 11 and later, you can
+  also allow cross-profile interaction for it.
+- Set each runtime permission of a work app to Allow, Deny or Default.
+  Android doesn't let Silo allow location, camera, microphone or body sensors
+  in a work profile on a personal phone. You can still deny them.
+
+## Freezing
+
+A frozen app disappears from the launcher and can't run until you unfreeze it.
+
+- Add an "Unfreeze and launch" shortcut to your home screen for any work app.
+- Mark apps with Auto freeze. With the Auto freeze service on, Silo freezes a
+  marked app you opened through "Unfreeze and launch" when you lock the
+  screen. You can set a delay, and unlocking before it ends cancels the
+  freeze.
+- Turn on "Skip apps on screen" to keep an app such as a music player running
+  past the lock. This needs usage access.
+- Freeze all marked apps from the toolbar, a home screen shortcut or the
+  Freeze marked apps tile in Quick Settings.
+- Unfreeze all work apps at once after a confirmation.
+- Turn on "Freeze notification on launch" for a work app. When you open that
+  app through Silo, a notification with a Freeze app button appears.
+
+## Sharing between profiles
+
+Both file options start off.
+
+- "Pick files and photos across profiles" lets file and photo pickers reach
+  the other profile's files. Turning it off removes Silo's picker routes. It
+  leaves Android's own picker options and access an app already got.
+- File Shuttle lets you browse and copy files between profiles in the Files
+  app. When you turn it on, Silo asks for storage and overlay permissions in
+  both profiles. File Shuttle isn't available on Android 10 or on low-memory
+  devices.
+
+Other settings:
+
+- Block contact search stops personal apps from searching work contacts.
+- The payment app placeholder adds a stub payment service to Personal. Android
+  then lets you choose a contactless payment app in Work when Personal has
+  none.
+
+## Work profile security
+
+Open Settings, then Work profile security. After each change, Silo reads the
+state Android reports and tells you when Android didn't apply the change.
+
+- Restrictions: block screenshots of work apps, block copying text out of
+  Work, block debugging and block unknown sources. While Block unknown sources
+  is on, Silo can't clone apps or install APK files into Work.
+- Always-on VPN: pick a VPN app in Work and choose whether to block
+  connections without VPN. See [VPN](#vpn).
+- Links: two separate switches, both off at first. One offers Silo as a way to
+  open web links from Work in Personal, the other from Personal in Work. Silo
+  shows the full address and opens it after you confirm. The address is all
+  that crosses.
+- Work calendar in Personal, on Android 10 and later: choose which personal
+  apps can read work calendar events, and revoke them later. The list starts
+  empty.
+- Lock and certificates: shows whether Work has its own lock and opens
+  Android's settings to change it or to review trusted certificates. Silo
+  doesn't install certificates.
+- Permissions: set new permission requests from work apps to Ask or to Deny
+  automatically. The permission watcher posts a notification with a Deny
+  button when a work app gains a runtime permission.
+
+## VPN
+
+Silo's work profile is a separate Android profile, and Android gives each
+profile its own VPN. GrapheneOS's Private Space works the same way.
+
+How it works:
+
+- Each profile (Personal, Work, Private Space, other users) has its own
+  network policy and its own VPN.
+- A VPN app running in Personal carries only personal apps.
+- Work apps don't use the personal VPN. Without a VPN of their own, they
+  connect directly over Wi-Fi or mobile data.
+- Personal's "Block connections without VPN" switch doesn't stop work apps
+  either.
+- Silo itself has no internet permission and makes no network connections.
+  Only the apps inside the work profile use the network.
+
+To send work apps through a VPN:
+
+1. Clone a VPN app to Work, or install one there.
+2. Set it up inside Work. It can use a different provider, server or account
+   than your personal VPN.
+3. In Silo, open Settings › Security › Work profile security › Always-on VPN.
+   Pick that VPN app and turn on "Block connections without VPN". If the VPN
+   app stops or crashes, work apps lose network access instead of connecting
+   directly. Silo doesn't freeze the always-on VPN app, so the freeze tile and
+   Auto freeze can't cut Work's network by accident.
+
+This allows splits like these:
+
+| Personal | Work |
+| --- | --- |
+| VPN A | VPN B, with lockdown |
+| VPN A | No VPN, work apps connect directly |
+| No VPN | VPN, with lockdown, so only work apps use it |
+| VPN A | VPN A, the same app set up in each profile |
+
+One VPN app can't carry traffic for both profiles. To cover both, run a VPN app
+in each. If your VPN app can export its configuration, move the file to Work
+with File Shuttle or the file picker, then delete the exported copy: it holds
+your keys. With a different server in each profile, personal and work apps
+don't share an IP address.
+
+Things to know:
+
+- Private DNS (Settings › Network) applies to the whole device, including
+  Work, unless a profile's VPN sets its own DNS.
+- A VPN app's split tunneling only applies inside the profile it runs in.
+- When you pause Work, its VPN stops with it. Work apps don't run then either.
+
+## Backups
+
+Silo exports its settings, the list of work apps and their Auto freeze and
+notification choices to a file. Export encrypts the file with your password
+by default, using Argon2id and AES-256-GCM. You can export without encryption
+after a warning.
+
+Automatic backups write an encrypted backup to a folder you pick a few seconds
+after you change a setting. They need a password and keep the number of
+versions you choose. Silo stores the password encrypted with a key that stays
+on the device. Silo can't recover a lost password.
+
+Import shows what the backup contains and what it changes before anything
+happens. A backup that widens sharing between profiles lists each item with a
+checkbox, and Silo applies the items you check. Silo offers to clone missing
+work apps and doesn't install or remove apps without asking. Android's own app
+backup stays off for Silo.
+
+## Device owner mode
+
+Silo doesn't make itself the device owner. If you set it up as device owner
+with Android's tools, Silo opens a Device management screen instead of the
+profile lists.
+
+- USB file transfer: restrict file transfer over USB across the device, and
+  remove that restriction later. The restriction covers file transfer, not
+  charging or all USB data.
+- Freeze apps: freeze and unfreeze apps outside a work profile. A frozen app
+  stays frozen after a restart. Silo excludes itself, the active launcher,
+  admin apps and their delegates, the always-on VPN app and system apps.
+
+## Build from source
+
+```sh
+git clone https://github.com/hawkff/Silo.git
+cd Silo
+./gradlew :app:assembleDebug
+```
+
+You need JDK 17 or newer and the Android SDK. Gradle checks dependencies
+against the SHA-256 checksums in `gradle/verification-metadata.xml`. Version
+names and codes come from Git, so build from a full clone.
+
+## License
+
+Silo is free software under the [GNU General Public License v3](LICENSE).

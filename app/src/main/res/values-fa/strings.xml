@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">ادامه</string>
+    <string name="device_admin_desc">سرویس ایزوله‌سازی برنامه</string>
+    <string name="setup_wizard_welcome">به Silo خوش آمدید</string>
+    <string name="setup_wizard_compatibility">سازگاری</string>
+    <string name="setup_wizard_action_required">اقدامی نیاز است</string>
+    <string name="list_item_disabled">%s قفل شده</string>
+    <string name="uninstall_app">حذف نصب</string>
+    <string name="freeze_app">قفل</string>
+    <string name="unfreeze_app">رفع قفل</string>
+    <string name="launch">راه اندازی</string>
+    <string name="search">جستجو</string>
+    <string name="settings">تنظیمات</string>
+    <string name="settings_interaction">تعامل</string>
+    <string name="settings_cross_profile_file_chooser">شاتل فایل</string>
+    <string name="settings_services">سرویس‌ها</string>
+    <string name="settings_about">درباره</string>
+    <string name="settings_version">نسخه</string>
+    <string name="continue_anyway">ادامه دادن</string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">إكمال</string>
+    <string name="device_admin_desc">خدمة عزل التطبيقات</string>
+    <string name="setup_wizard_welcome">مرحبًا بك في Silo</string>
+    <string name="setup_wizard_compatibility">توافق</string>
+    <string name="list_item_disabled">[مجمد] %s</string>
+    <string name="uninstall_app">إلغاء التثبيت</string>
+    <string name="freeze_app">تجميد</string>
+    <string name="unfreeze_app">إلغاء التجميد</string>
+    <string name="launch">بدأ</string>
+    <string name="search">بحث</string>
+    <string name="settings">الإعدادات</string>
+    <string name="settings_interaction">التفاعل</string>
+    <string name="settings_cross_profile_file_chooser">مكوك الملفات</string>
+    <string name="settings_services">خدمات</string>
+    <string name="settings_about">حول</string>
+    <string name="settings_version">النسخة</string>
+    <string name="continue_anyway">إكمال على أي حال</string>
+</resources>

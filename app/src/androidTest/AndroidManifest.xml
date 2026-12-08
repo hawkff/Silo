@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Makes the test package a choice for work calendar access. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+
+    <application>
+        <!-- Makes the test package a VPN app, for always-on VPN tests and manual checks in Work. -->
+        <service android:name="xyz.serenitty.silo.TestVpnService"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
+    </application>
+
+</manifest>

@@ -1,0 +1,410 @@
+package xyz.serenitty.silo.services
+
+import android.app.Activity
+import android.app.Service
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.os.Binder
+import android.os.Build
+import android.os.Bundle
+import android.os.IBinder
+import android.os.Parcel
+import android.os.RemoteException
+import android.os.ResultReceiver
+import android.os.SystemClock
+import xyz.serenitty.silo.R
+import xyz.serenitty.silo.ShelterApplication
+import xyz.serenitty.silo.receivers.RefreezeNotificationReceiver
+import xyz.serenitty.silo.receivers.ShelterDeviceAdminReceiver
+import xyz.serenitty.silo.ui.DummyActivity
+import xyz.serenitty.silo.util.ApplicationInfoWrapper
+import xyz.serenitty.silo.util.FileProviderProxy
+import xyz.serenitty.silo.util.SettingsManager
+import xyz.serenitty.silo.util.UriForwardProxy
+import xyz.serenitty.silo.util.Utility
+import xyz.serenitty.silo.util.WorkSecurity
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+import kotlin.system.exitProcess
+
+class ShelterService : Service() {
+    private lateinit var policyManager: DevicePolicyManager
+    private var isProfileOwner = false
+    private lateinit var adminComponent: ComponentName
+    // When we need to start an activity, we need something else to do it for us
+    // as per background limitation of Android 10
+    // We mostly need this for app cloning / installation
+    // (we could probably just invoke DummyActivity directly from the other side,
+    //  but there are cases where DummyActivity isn't needed, e.g. when cloning
+    //  system applications. These cases can be handled without DummyActivity
+    //  and without any visual interference.)
+    // Note that this proxy can only start activity that is accessible to the
+    // main profile and within the application itself.
+    private var startActivityProxy: IStartActivityProxy? = null
+    private val binder = object : IShelterService.Stub() {
+        override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+            // The work service's Binder crosses profiles; only Silo may use it.
+            if (!Utility.isSiloCaller(this@ShelterService, Binder.getCallingUid())) {
+                throw SecurityException("Caller is not Silo")
+            }
+            return super.onTransact(code, data, reply, flags)
+        }
+
+        override fun stopShelterService(kill: Boolean) {
+            // dirty: just wait for some time and kill this service itself
+            thread {
+                try {
+                    Thread.sleep(1)
+                } catch (e: Exception) {
+                    // Proceed with the shutdown.
+                }
+
+                val app = application as ShelterApplication
+                val connection = app.shelterServiceConnection
+                // An install or uninstall keeps this service bound, and in the foreground, until it has answered.
+                DummyActivity.runAfterInstallers {
+                    // A newer START_SERVICE took the service over meanwhile.
+                    if (!app.unbindShelterService(connection)) return@runAfterInstallers
+                    if (kill && !(isProfileOwner && FreezeService.hasPendingAppToFreeze())) {
+                        // Just kill the entire process if this signal is received and the process has nothing to do
+                        exitProcess(0)
+                    }
+                }
+            }
+        }
+
+        override fun getApps(callback: IGetAppsCallback?, showAll: Boolean, includeWorkPolicy: Boolean, deadline: Long) {
+            if (callback == null) return
+            if (includeWorkPolicy && !isProfileOwner) {
+                replyWithApps(callback, null, null, null)
+                return
+            }
+            try {
+                APP_SNAPSHOTS.execute {
+                    if (SystemClock.elapsedRealtime() >= deadline) return@execute
+                    try {
+                        val apps = loadApps(showAll)
+                        val widgets = if (includeWorkPolicy) {
+                            policyManager.getCrossProfileWidgetProviders(adminComponent)
+                        } else emptyList()
+                        val packages = if (includeWorkPolicy && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            ArrayList(policyManager.getCrossProfilePackages(adminComponent))
+                        } else emptyList()
+                        replyWithApps(callback, apps, widgets, packages)
+                    } catch (e: RuntimeException) {
+                        replyWithApps(callback, null, null, null)
+                    }
+                }
+            } catch (e: RejectedExecutionException) {
+                replyWithApps(callback, null, null, null)
+            }
+        }
+
+        override fun loadIcon(info: ApplicationInfoWrapper, callback: ILoadIconCallback) {
+            thread {
+                val icon = Utility.drawableToBitmap(info.info.loadUnbadgedIcon(packageManager))
+                try {
+                    callback.callback(icon)
+                } catch (e: RemoteException) {
+                    // The caller is gone.
+                }
+            }
+        }
+
+        override fun installApp(app: ApplicationInfoWrapper, callback: IAppInstallCallback) {
+            if (!app.isSystem) {
+                // Installing a non-system app requires firing up PackageInstaller
+                // Delegate this operation to DummyActivity because
+                // Only it can receive a result
+                val intent = Intent(DummyActivity.INSTALL_PACKAGE)
+                intent.component = ComponentName(this@ShelterService, DummyActivity::class.java)
+                intent.putExtra("package", app.packageName)
+                intent.putExtra("apk", app.sourceDir)
+                intent.putExtra("split_apks", app.splitApks)
+                startInDummyActivityOrCancel(intent, callback)
+            } else if (isProfileOwner) {
+                // We can only enable system apps in our own profile
+                policyManager.enableSystemApp(adminComponent, app.packageName)
+                // Also set the hidden state to false.
+                policyManager.setApplicationHidden(adminComponent, app.packageName, false)
+                callback.callback(Activity.RESULT_OK)
+            } else {
+                callback.callback(RESULT_CANNOT_INSTALL_SYSTEM_APP)
+            }
+        }
+
+        override fun installApk(uri: UriForwardProxy, callback: IAppInstallCallback) {
+            // Directly install an APK through a given Fd
+            // instead of installing an existing one
+            val intent = Intent(DummyActivity.INSTALL_PACKAGE)
+            intent.component = ComponentName(this@ShelterService, DummyActivity::class.java)
+            // Generate a content Uri pointing to the Fd
+            // DummyActivity is expected to release the Fd after finishing
+            val forward = FileProviderProxy.registerForward(this@ShelterService, uri, "apk")
+            intent.putExtra("direct_install_apk", forward)
+            if (!startInDummyActivity(intent, callback)) {
+                FileProviderProxy.releaseForward(this@ShelterService, forward)
+                throw IllegalStateException("Could not start the installer")
+            }
+        }
+
+        override fun uninstallApp(app: ApplicationInfoWrapper, callback: IAppInstallCallback) {
+            if (!app.isSystem) {
+                // Similarly, fire up DummyActivity to do uninstallation for us
+                val intent = Intent(DummyActivity.UNINSTALL_PACKAGE)
+                intent.component = ComponentName(this@ShelterService, DummyActivity::class.java)
+                intent.putExtra("package", app.packageName)
+                startInDummyActivityOrCancel(intent, callback)
+            } else if (isProfileOwner) {
+                // This is essentially the same as disabling the system app
+                // There is no way to reverse the "enableSystemApp" operation here
+                val hidden = WorkSecurity.hideUnlessAlwaysOnVpn(this@ShelterService, app.packageName)
+                callback.callback(if (hidden == null) RESULT_ALWAYS_ON_VPN else Activity.RESULT_OK)
+            } else {
+                callback.callback(RESULT_CANNOT_INSTALL_SYSTEM_APP)
+            }
+        }
+
+        override fun freezeApp(app: ApplicationInfoWrapper): Boolean {
+            require(isProfileOwner) { "Cannot freeze app without being profile owner" }
+            return WorkSecurity.hideUnlessAlwaysOnVpn(this@ShelterService, app.packageName) ?: false
+        }
+
+        override fun unfreezeApp(app: ApplicationInfoWrapper): Boolean {
+            require(isProfileOwner) { "Cannot unfreeze app without being profile owner" }
+            return policyManager.setApplicationHidden(adminComponent, app.packageName, false)
+        }
+
+        override fun unfreezeAllApps(): IntArray {
+            require(isProfileOwner) { "Cannot unfreeze apps without being profile owner" }
+            var unfrozen = 0
+            var refused = 0
+            val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
+            for (info in packageManager.getInstalledApplications(flags)) {
+                // Frozen apps stay installed; packages only installed in another profile do not.
+                if (info.packageName == packageName || info.flags and ApplicationInfo.FLAG_INSTALLED == 0
+                    || !isHidden(info.packageName)) continue
+                val done = try {
+                    policyManager.setApplicationHidden(adminComponent, info.packageName, false)
+                } catch (e: RuntimeException) {
+                    false
+                }
+                if (done) unfrozen++ else refused++
+            }
+            return intArrayOf(unfrozen, refused)
+        }
+
+        override fun hasUsageStatsPermission(): Boolean = Utility.checkUsageStatsPermission(this@ShelterService)
+
+        override fun hasSystemAlertPermission(): Boolean = Utility.checkSystemAlertPermission(this@ShelterService)
+
+        override fun hasAllFileAccessPermission(): Boolean = Utility.checkAllFileAccessPermission()
+
+        override fun isFileShuttleEnabled(): Boolean = SettingsManager.getInstance().crossProfileFileChooserEnabled
+
+        override fun getFileShuttleRevision(): Long = SettingsManager.getInstance().crossProfileFileChooserAppliedRevision
+
+        override fun setCrossProfileWidgetProviderEnabled(pkgName: String, enabled: Boolean): Boolean {
+            check(isProfileOwner) { "Cannot access cross-profile widget providers without being profile owner" }
+            return if (enabled) {
+                policyManager.addCrossProfileWidgetProvider(adminComponent, pkgName)
+            } else {
+                policyManager.removeCrossProfileWidgetProvider(adminComponent, pkgName)
+            }
+        }
+
+        override fun setStartActivityProxy(proxy: IStartActivityProxy?) {
+            // Store first: the client may use this service as soon as it sees the confirmation.
+            startActivityProxy = proxy
+            // Calling back from this process lets the client check our UID before it adopts this Binder.
+            proxy?.confirmEndpoint()
+        }
+
+        override fun setCrossProfilePackages(packages: List<String>) {
+            check(isProfileOwner) { "Cannot access cross-profile packages without being profile owner" }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                throw IllegalStateException("Cross-profile packages support is only available on Android 11 and later")
+            }
+            policyManager.setCrossProfilePackages(adminComponent, HashSet(packages))
+        }
+
+        override fun getRefreezeNotificationSetting(packageName: String?): Int =
+            RefreezeNotificationReceiver.getSetting(this@ShelterService, packageName)
+
+        override fun setRefreezeNotificationEnabled(packageName: String?, enabled: Boolean): Boolean =
+            RefreezeNotificationReceiver.setEnabled(this@ShelterService, packageName, enabled)
+
+        override fun requestCrossProfilePicking(request: Intent?, reply: ResultReceiver?) {
+            if (reply == null) return
+            val identity = Binder.clearCallingIdentity()
+            val state = try {
+                val settings = SettingsManager.getInstance()
+                if (request == null) settings.crossProfilePickingState
+                else settings.applyCrossProfilePickingRequest(request)
+            } catch (e: RuntimeException) {
+                IShelterService.CROSS_PROFILE_PICKING_UNKNOWN
+            } finally {
+                Binder.restoreCallingIdentity(identity)
+            }
+            reply.send(state, null)
+        }
+
+        override fun getWorkSecurityRestrictions(): Int = WorkSecurity.restrictions(workProfile())
+
+        override fun setWorkSecurityRestriction(restriction: Int, blocked: Boolean): Boolean =
+            WorkSecurity.setRestriction(workProfile(), restriction, blocked)
+
+        override fun getWorkLockState(): Int = WorkSecurity.lockState(workProfile())
+
+        override fun getPermissionPolicy(): Int = WorkSecurity.permissionPolicy(workProfile())
+
+        override fun setPermissionPolicy(policy: Int): Boolean = WorkSecurity.setPermissionPolicy(workProfile(), policy)
+
+        override fun getAppPermissions(packageName: String): Bundle? =
+            WorkSecurity.appPermissions(workProfile(), packageName)
+
+        override fun setAppPermissionGrantState(packageName: String, permission: String, grantState: Int): Boolean =
+            WorkSecurity.setAppPermissionGrantState(workProfile(), packageName, permission, grantState)
+
+        override fun getPermissionWatcherState(): Int = PermissionWatcher.state(workProfile())
+
+        override fun setPermissionWatcherEnabled(enabled: Boolean): Boolean =
+            PermissionWatcher.setEnabled(workProfile(), enabled)
+
+        // The comparison itself checks the opt-in and that this is the work profile.
+        override fun requestPermissionWatcherCheck() = PermissionWatcher.checkInBackground(this@ShelterService)
+
+        override fun getVpnApps(): List<ApplicationInfoWrapper> = WorkSecurity.vpnApps(workProfile())
+
+        override fun getAlwaysOnVpnPackage(): String? = WorkSecurity.alwaysOnVpnPackage(workProfile())
+
+        override fun getAlwaysOnVpnLockdown(): Int = WorkSecurity.alwaysOnVpnLockdown(workProfile())
+
+        override fun setAlwaysOnVpn(packageName: String?, lockdown: Boolean): Boolean =
+            WorkSecurity.setAlwaysOnVpn(workProfile(), packageName, lockdown)
+
+        override fun getCrossProfileLinks(): Int = Utility.crossProfileLinks(workProfile())
+
+        override fun setCrossProfileLinks(link: Int, enabled: Boolean): Boolean =
+            Utility.setCrossProfileLinks(workProfile(), link, enabled)
+
+        override fun getCrossProfileCalendarPackages(): List<String>? = WorkSecurity.calendarPackages(workProfile())
+
+        override fun setCrossProfileCalendarPackages(packages: List<String>): Boolean =
+            WorkSecurity.setCalendarPackages(workProfile(), packages)
+    }
+
+    // The work profile's own policies; Silo in a personal profile or as device owner has none of these.
+    private fun workProfile(): ShelterService {
+        check(isProfileOwner && Utility.isWorkProfileOwner(this)) { "Not the work profile owner" }
+        return this
+    }
+
+    // These requests register no forwarder; a failed launch only needs an answer, so the caller isn't left waiting.
+    private fun startInDummyActivityOrCancel(intent: Intent, callback: IAppInstallCallback) {
+        if (startInDummyActivity(intent, callback)) return
+        try {
+            callback.callback(Activity.RESULT_CANCELED)
+        } catch (ignored: RemoteException) {
+        }
+    }
+
+    // Hands the request and its result callback to DummyActivity through the start proxy.
+    // False if the client could not start it.
+    private fun startInDummyActivity(intent: Intent, callback: IAppInstallCallback): Boolean {
+        val callbackExtra = Bundle()
+        callbackExtra.putBinder("callback", callback.asBinder())
+        intent.putExtra("callback", callbackExtra)
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        DummyActivity.registerSameProcessRequest(intent)
+        val proxy = startActivityProxy ?: return false
+        return try {
+            proxy.startActivity(intent)
+            true
+        } catch (e: RemoteException) {
+            false
+        } catch (e: RuntimeException) {
+            false
+        }
+    }
+
+    override fun onCreate() {
+        policyManager = getSystemService(DevicePolicyManager::class.java)!!
+        isProfileOwner = policyManager.isProfileOwnerApp(packageName)
+        adminComponent = ComponentName(applicationContext, ShelterDeviceAdminReceiver::class.java)
+    }
+
+    override fun onBind(intent: Intent): IBinder {
+        if (intent.getBooleanExtra("foreground", false) && Utility.isWorkProfileOwner(this)) {
+            setForeground()
+        }
+        return binder
+    }
+
+    override fun onUnbind(intent: Intent): Boolean {
+        // Stop our foreground notification (if it was created at all) when
+        // all clients have disconnected.
+        // This helps to ensure no notification is left when the Shelter activity
+        // is closed.
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        return false
+    }
+
+    private fun loadApps(showAll: Boolean): List<ApplicationInfoWrapper> {
+        val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
+        val apps = mutableListOf<ApplicationInfoWrapper>()
+        for (info in packageManager.getInstalledApplications(flags)) {
+            val pkg = info.packageName
+            if (packageName == pkg) continue
+            val hidden = isHidden(pkg)
+            val installedByUser = (info.flags and ApplicationInfo.FLAG_SYSTEM) == 0
+                    && (info.flags and ApplicationInfo.FLAG_INSTALLED) != 0
+            if (showAll || installedByUser || hidden || packageManager.getLaunchIntentForPackage(pkg) != null) {
+                apps += ApplicationInfoWrapper(info).loadLabel(packageManager).apply { isHidden = hidden }
+            }
+        }
+        apps.sortWith(compareBy<ApplicationInfoWrapper> { it.isHidden }.thenBy { it.label })
+        return apps
+    }
+
+    private fun isHidden(packageName: String): Boolean =
+        isProfileOwner && policyManager.isApplicationHidden(adminComponent, packageName)
+
+    private fun setForeground() {
+        startForeground(NOTIFICATION_ID, Utility.buildNotification(this,
+            getString(R.string.app_name),
+            getString(R.string.service_title),
+            getString(R.string.service_desc),
+            R.drawable.ic_notification_white_24dp))
+    }
+
+    companion object {
+        const val RESULT_CANNOT_INSTALL_SYSTEM_APP = 100001
+        const val RESULT_ALWAYS_ON_VPN = 100002
+        // Android didn't answer, or the process waiting for it ended; the install or uninstall may still have happened.
+        const val RESULT_NOT_CONFIRMED = 100003
+
+        private const val NOTIFICATION_ID = 0x49a11
+        // Keep one slot for a follow-up that arrives before the last callback's worker exits.
+        private val APP_SNAPSHOTS = ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, ArrayBlockingQueue(1))
+
+        private fun replyWithApps(
+            callback: IGetAppsCallback, apps: List<ApplicationInfoWrapper>?,
+            widgets: List<String>?, packages: List<String>?,
+        ) {
+            try {
+                callback.callback(apps, widgets, packages)
+            } catch (ignored: RemoteException) {
+                // The client deadline still applies if the reply cannot be delivered.
+            } catch (ignored: RuntimeException) {
+                // Same as above.
+            }
+        }
+    }
+}

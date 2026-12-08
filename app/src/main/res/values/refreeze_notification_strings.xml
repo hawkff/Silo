@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="refreeze_notification_setting">Freeze notification on launch</string>
+    <string name="refreeze_notification_blocked">Freeze notification on launch (blocked by Android)</string>
+    <string name="refreeze_notification_setting_failed">Couldn’t change this reminder. Check Silo’s notification permission and App freeze reminders in the work profile’s notification settings.</string>
+    <string name="refreeze_notification_channel">App freeze reminders</string>
+    <string name="refreeze_notification_title">Freeze %1$s</string>
+    <string name="refreeze_notification_body">Hide this work app until you unfreeze it.</string>
+    <string name="refreeze_notification_action">Freeze app</string>
+</resources>

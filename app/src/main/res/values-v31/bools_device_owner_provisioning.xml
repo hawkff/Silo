@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="device_owner_integrated_provisioning">true</bool>
+</resources>

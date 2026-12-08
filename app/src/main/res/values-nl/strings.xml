@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">Ga verder</string>
+    <string name="device_admin_desc">App isolatiedienst</string>
+    <string name="setup_wizard_welcome">Welkom bij Silo</string>
+    <string name="setup_wizard_compatibility">Compatibiliteit</string>
+    <string name="setup_wizard_action_required">Actie vereist</string>
+    <string name="list_item_disabled">[Bevroren] %s</string>
+    <string name="uninstall_app">Verwijderen</string>
+    <string name="freeze_app">Bevriezen</string>
+    <string name="unfreeze_app">Ontdooien</string>
+    <string name="launch">Starten</string>
+    <string name="search">Zoeken</string>
+    <string name="settings">Instellingen</string>
+    <string name="settings_interaction">Interactie</string>
+    <string name="settings_services">Diensten</string>
+</resources>

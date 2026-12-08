@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">Продолжить</string>
+    <string name="device_admin_desc">Служба изоляции приложений</string>
+    <string name="setup_wizard_welcome">Добро пожаловать в Silo</string>
+    <string name="setup_wizard_compatibility">Совместимость</string>
+    <string name="setup_wizard_action_required">Требуется действие</string>
+    <string name="list_item_disabled">[Заморожено] %s</string>
+    <string name="uninstall_app">Удалить</string>
+    <string name="freeze_app">Заморозить</string>
+    <string name="unfreeze_app">Разморозить</string>
+    <string name="launch">Запустить</string>
+    <string name="search">Поиск</string>
+    <string name="settings">Настройки</string>
+    <string name="settings_interaction">Взаимодействие</string>
+    <string name="settings_cross_profile_file_chooser">Перенос файлов</string>
+    <string name="settings_services">Службы</string>
+    <string name="settings_about">О программе</string>
+    <string name="settings_version">Версия</string>
+    <string name="continue_anyway">Всё равно продолжить</string>
+</resources>

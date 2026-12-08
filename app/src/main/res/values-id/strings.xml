@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">Lanjutkan</string>
+    <string name="device_admin_desc">Layanan Isolasi Aplikasi</string>
+    <string name="setup_wizard_welcome">Selamat datang di Silo</string>
+    <string name="setup_wizard_compatibility">Kesesuaian</string>
+    <string name="setup_wizard_action_required">Diperlukan tindakan</string>
+    <string name="list_item_disabled">[Bekukan] %s</string>
+    <string name="uninstall_app">Copot</string>
+    <string name="freeze_app">Bekukan</string>
+    <string name="unfreeze_app">Cairkan</string>
+    <string name="launch">Jalankan</string>
+    <string name="search">Pencarian</string>
+    <string name="settings">Pengaturan</string>
+    <string name="settings_interaction">Interaksi</string>
+    <string name="settings_cross_profile_file_chooser">Penyimpanan Shuttle</string>
+    <string name="settings_services">Layanan</string>
+    <string name="settings_about">Tentang</string>
+    <string name="settings_version">Versi</string>
+    <string name="continue_anyway">Tetap lanjutkan</string>
+</resources>

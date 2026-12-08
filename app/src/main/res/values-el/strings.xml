@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">Συνέχεια</string>
+    <string name="device_admin_desc">Υπηρεσία απομόνωσης εφαρμογών</string>
+    <string name="setup_wizard_welcome">Καλώς όρισες στο Silo</string>
+    <string name="setup_wizard_compatibility">Συμβατότητα</string>
+    <string name="setup_wizard_action_required">Απαιτείται ενέργεια</string>
+    <string name="list_item_disabled">[Παγωμένο] %s</string>
+    <string name="uninstall_app">Απεγκατάσταση</string>
+    <string name="freeze_app">Πάγωσε</string>
+    <string name="unfreeze_app">Ξεπάγωσε</string>
+    <string name="launch">Εκκίνηση</string>
+    <string name="search">Αναζήτηση</string>
+    <string name="settings">Ρυθμίσεις</string>
+    <string name="settings_interaction">Αλληλεπίδραση</string>
+    <string name="settings_cross_profile_file_chooser">Ευέλικτη Διαχείριση Αρχείων</string>
+    <string name="settings_services">Υπηρεσίες</string>
+    <string name="settings_about">Σχετικά με την εφαρμογή</string>
+    <string name="settings_version">Έκδοση</string>
+    <string name="continue_anyway">Συνέχισε παρόλα αυτά</string>
+</resources>

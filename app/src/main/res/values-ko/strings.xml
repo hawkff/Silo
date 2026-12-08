@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">계속 진행</string>
+    <string name="device_admin_desc">앱 격리 서비스</string>
+    <string name="setup_wizard_welcome">Silo에 어서오세요</string>
+    <string name="setup_wizard_compatibility">호환성</string>
+    <string name="setup_wizard_action_required">수동 조치 필요</string>
+    <string name="list_item_disabled">[비활성] %s</string>
+    <string name="uninstall_app">제거하기</string>
+    <string name="freeze_app">비활성화</string>
+    <string name="unfreeze_app">활성화</string>
+    <string name="launch">실행하기</string>
+    <string name="search">검색</string>
+    <string name="settings">설정</string>
+    <string name="settings_interaction">프로필 간 동작</string>
+    <string name="settings_cross_profile_file_chooser">프로필 간 파일 공유</string>
+    <string name="settings_services">서비스</string>
+    <string name="settings_about">정보</string>
+    <string name="settings_version">버전</string>
+    <string name="continue_anyway">계속 진행</string>
+</resources>

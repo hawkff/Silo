@@ -1,0 +1,560 @@
+package xyz.serenitty.silo.ui
+
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.drawable.Icon
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.RemoteException
+import android.os.SystemClock
+import android.widget.Toast
+import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import xyz.serenitty.silo.R
+import xyz.serenitty.silo.backup.AutomaticBackups
+import xyz.serenitty.silo.services.IGetAppsCallback
+import xyz.serenitty.silo.services.ILoadIconCallback
+import xyz.serenitty.silo.services.IShelterService
+import xyz.serenitty.silo.services.ShelterService
+import xyz.serenitty.silo.util.ApplicationInfoWrapper
+import xyz.serenitty.silo.util.LocalStorageManager
+import xyz.serenitty.silo.util.Utility
+import java.lang.ref.WeakReference
+
+enum class AppAction {
+    CLONE, UNFREEZE, FREEZE, LAUNCH, ALLOW_WIDGETS, ALLOW_INTERACTION, AUTO_FREEZE, REFREEZE_NOTIFICATION,
+    CREATE_SHORTCUT, PERMISSIONS, UNINSTALL,
+}
+
+/** One entry of an app's action sheet. [checked] is null for plain actions. */
+class AppMenuItem(val action: AppAction, @StringRes val label: Int, val checked: Boolean? = null)
+
+class AppMenu(val app: ApplicationInfoWrapper, val items: List<AppMenuItem>)
+
+/** The label ShelterService loaded, or the package name if a snapshot arrived without one. */
+val ApplicationInfoWrapper.displayLabel: String get() = label ?: packageName
+
+/** The Personal or Work app list: loading, icons, the action sheet and multi-select. */
+class AppListState(
+    private val context: Context,
+    private val connection: WorkConnectionState,
+    private val shell: MainShellState,
+    val work: Boolean,
+) {
+    var apps by mutableStateOf<List<ApplicationInfoWrapper>>(emptyList())
+        private set
+
+    /** Whether [apps] holds a loaded snapshot, so an empty list means there are no apps. */
+    var loaded by mutableStateOf(false)
+        private set
+    var refreshing by mutableStateOf(false)
+        private set
+
+    /** Nonzero while the load error is shown; a new error gets a new id. */
+    var refreshErrorId by mutableIntStateOf(0)
+        private set
+
+    /** Whether the shown error is that the work profile is paused. */
+    var refreshErrorPaused by mutableStateOf(false)
+        private set
+    var menu by mutableStateOf<AppMenu?>(null)
+    var miuiCloneWarning by mutableStateOf<ApplicationInfoWrapper?>(null)
+    var selecting by mutableStateOf(false)
+        private set
+
+    /** Selected apps in selection order; the first one is launched by the shortcut. */
+    val selection = mutableStateListOf<ApplicationInfoWrapper>()
+    val icons = mutableStateMapOf<String, Bitmap>()
+    var iconGeneration by mutableIntStateOf(0)
+        private set
+    private val iconRequests = HashSet<String>()
+
+    /** Whether this list is the resumed, settled page. */
+    var active by mutableStateOf(false)
+        private set
+    private var service: IShelterService? = connection.service(work)
+    private var workPolicyLoaded = false
+    private var request: RefreshRequest? = null
+
+    // A refresh skipped or a snapshot dropped while selecting; reloaded when selection ends.
+    private var staleDuringSelection = false
+    private var timeout: Runnable? = null
+    private var errorCount = 0
+    private var widgetProviders = HashSet<String>()
+    private var crossProfilePackages = HashSet<String>()
+    private val storage = LocalStorageManager.getInstance()
+    private val backups = AutomaticBackups.get(context)
+
+    /** Called when the list becomes the resumed, settled page and when it stops being one. Only active lists load and act. */
+    fun onActiveChanged(active: Boolean) {
+        if (this.active == active) return
+        this.active = active
+        if (active) {
+            ACTIVE.add(this)
+            refresh()
+        } else {
+            ACTIVE.remove(this)
+            stopRefresh()
+            refreshErrorId = 0
+            menu = null
+        }
+    }
+
+    fun onAppServiceChanged() {
+        if (!active || (!work && service === connection.mainService)) return
+        refresh()
+    }
+
+    fun refresh(invalidated: Boolean = false) {
+        if (!active || connection.isClosed) return
+        val current = connection.service(work)
+        if (service !== current) {
+            stopRefresh()
+            workPolicyLoaded = false
+            service = current
+            clearIcons()
+        }
+        if (invalidated) request?.invalidate()
+        if (selecting) {
+            refreshing = false
+            staleDuringSelection = true
+            return
+        }
+        if (current == null || !isServiceAlive(current)) {
+            stopRefresh()
+            refreshing = work && connection.isWorkServiceConnecting
+            if (refreshing) refreshErrorId = 0 else showRefreshError()
+            return
+        }
+        if (request != null) return
+
+        refreshErrorId = 0
+        refreshing = true
+        val next = RefreshRequest(current, shell.showAll, work, SystemClock.elapsedRealtime() + REFRESH_TIMEOUT_MS)
+        request = next
+        val onTimeout = Runnable { finishRefresh(next, null) }
+        timeout = onTimeout
+        MAIN.postDelayed(onTimeout, REFRESH_TIMEOUT_MS)
+        val owner = WeakReference(this)
+        next.start { result -> MAIN.post { owner.get()?.finishRefresh(next, result) } }
+    }
+
+    private fun finishRefresh(finished: RefreshRequest, result: RefreshResult?) {
+        if (request !== finished) return
+        val current = finished.isCurrent(request, SystemClock.elapsedRealtime())
+        stopRefresh()
+        if (!active || connection.isClosed) return
+        if (finished.needsRefresh(connection.service(work), shell.showAll)) {
+            refresh()
+            return
+        }
+        if (selecting) {
+            staleDuringSelection = true
+            return
+        }
+        if (!current || result == null || !isServiceAlive(finished.service)) {
+            showRefreshError()
+            return
+        }
+        if (work) {
+            widgetProviders = HashSet(result.widgets)
+            crossProfilePackages = HashSet(result.packages)
+            workPolicyLoaded = true
+        }
+        // The display list cannot establish which packages are safe to prune from auto-freeze.
+        clearIcons()
+        apps = ArrayList(result.apps)
+        loaded = true
+    }
+
+    private fun stopRefresh() {
+        timeout?.let { MAIN.removeCallbacks(it) }
+        timeout = null
+        request = null
+        refreshing = false
+    }
+
+    private fun showRefreshError() {
+        workPolicyLoaded = false
+        val paused = work && connection.isWorkPaused
+        if (refreshErrorId == 0 || refreshErrorPaused != paused) {
+            refreshErrorPaused = paused
+            refreshErrorId = ++errorCount
+        }
+    }
+
+    /** The Retry action of the load error. */
+    fun retry() {
+        refreshErrorId = 0
+        if (!active) return
+        if (work && !isServiceAlive(connection.workService)) connection.retryWorkService()
+        refresh()
+    }
+
+    private fun clearIcons() {
+        iconGeneration++
+        icons.clear()
+        iconRequests.clear()
+    }
+
+    fun loadIcon(app: ApplicationInfoWrapper) {
+        val current = service
+        if (current == null || !isServiceAlive(current) || !iconRequests.add(app.packageName)) return
+        val owner = WeakReference(this)
+        val generation = iconGeneration
+        try {
+            current.loadIcon(app, object : ILoadIconCallback.Stub() {
+                override fun callback(icon: Bitmap?) {
+                    MAIN.post {
+                        val list = owner.get()
+                        if (icon == null || list == null || list.service !== current || list.iconGeneration != generation
+                            || !isServiceAlive(current)) return@post
+                        list.icons[app.packageName] = icon
+                    }
+                }
+            })
+        } catch (ignored: RemoteException) {
+            // Leave the default icon in place.
+        }
+    }
+
+    // Multi-select exists in the work list, for shortcuts that unfreeze several apps.
+    fun startSelection(app: ApplicationInfoWrapper) {
+        if (!work || !active || selecting || !workPolicyLoaded || !isServiceAlive(service)) return
+        selecting = true
+        selection.add(app)
+    }
+
+    fun toggleSelection(app: ApplicationInfoWrapper) {
+        if (!active || !selecting) return
+        val index = selection.indexOfFirst { it.packageName == app.packageName }
+        if (index < 0) {
+            selection.add(app)
+            return
+        }
+        selection.removeAt(index)
+        if (selection.isEmpty()) cancelSelection()
+    }
+
+    fun cancelSelection() {
+        selecting = false
+        selection.clear()
+        if (staleDuringSelection) {
+            staleDuringSelection = false
+            refresh()
+        }
+    }
+
+    fun createSelectionShortcut() {
+        val apps = selection.toList()
+        if (!active || apps.isEmpty()) return
+        // The shortcut launches the first app after unfreezing all the others,
+        // which helps apps that depend on each other.
+        loadIconAndAddUnfreezeShortcut(apps[0], apps)
+        cancelSelection()
+    }
+
+    private fun canAct(app: ApplicationInfoWrapper?) =
+        app != null && (!work || workPolicyLoaded) && isServiceAlive(service)
+
+    fun openMenu(app: ApplicationInfoWrapper) {
+        if (!active || !canAct(app)) return
+        val service = service!!
+        val items = ArrayList<AppMenuItem>()
+        if (work) {
+            if (!app.isSystem && isServiceAlive(connection.mainService)) {
+                items += AppMenuItem(AppAction.CLONE, R.string.clone_to_main_profile)
+            }
+            // Freezing is only available in the profile that Silo controls.
+            if (app.isHidden) {
+                items += AppMenuItem(AppAction.UNFREEZE, R.string.unfreeze_app)
+                items += AppMenuItem(AppAction.LAUNCH, R.string.unfreeze_and_launch)
+            } else {
+                items += AppMenuItem(AppAction.FREEZE, R.string.freeze_app)
+                items += AppMenuItem(AppAction.LAUNCH, R.string.launch)
+            }
+            items += AppMenuItem(AppAction.ALLOW_WIDGETS, R.string.allow_cross_profile_widgets,
+                widgetProviders.contains(app.packageName))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                items += AppMenuItem(AppAction.ALLOW_INTERACTION, R.string.allow_cross_profile_interaction,
+                    crossProfilePackages.contains(app.packageName))
+            }
+            // Show All lists the framework package "android", which cannot be frozen or backed up.
+            if (app.packageName != FRAMEWORK_PACKAGE) {
+                items += AppMenuItem(AppAction.AUTO_FREEZE, R.string.auto_freeze,
+                    storage.stringListContains(LocalStorageManager.PREF_AUTO_FREEZE_LIST_WORK_PROFILE, app.packageName))
+            }
+            try {
+                val setting = service.getRefreezeNotificationSetting(app.packageName)
+                if (setting != IShelterService.REFREEZE_NOTIFICATION_UNAVAILABLE) {
+                    val blocked = setting == IShelterService.REFREEZE_NOTIFICATION_BLOCKED
+                        || setting == IShelterService.REFREEZE_NOTIFICATION_PAUSED
+                    items += AppMenuItem(AppAction.REFREEZE_NOTIFICATION,
+                        if (blocked) R.string.refreeze_notification_blocked else R.string.refreeze_notification_setting,
+                        setting == IShelterService.REFREEZE_NOTIFICATION_ENABLED
+                            || setting == IShelterService.REFREEZE_NOTIFICATION_PAUSED)
+                }
+            } catch (ignored: RemoteException) {
+            }
+            items += AppMenuItem(AppAction.CREATE_SHORTCUT, R.string.create_unfreeze_shortcut)
+            if (app.packageName != FRAMEWORK_PACKAGE) items += AppMenuItem(AppAction.PERMISSIONS, R.string.app_permissions)
+        } else if (isServiceAlive(connection.workService)) {
+            items += AppMenuItem(AppAction.CLONE, R.string.clone_to_work_profile)
+        }
+        // System apps can't be uninstalled, only frozen.
+        if (!app.isSystem) items += AppMenuItem(AppAction.UNINSTALL, R.string.uninstall_app)
+        if (items.isNotEmpty()) menu = AppMenu(app, items)
+    }
+
+    fun perform(item: AppMenuItem) {
+        val app = menu?.app
+        menu = null
+        if (app == null || !canAct(app)) return
+        val service = service!!
+        val packageName = app.packageName
+        when (item.action) {
+            AppAction.CLONE -> if (Utility.isMIUI() && !app.isSystem) {
+                // MIUI can't clone non-system apps.
+                miuiCloneWarning = app
+            } else {
+                installOrUninstall(app, true)
+            }
+            AppAction.UNINSTALL -> installOrUninstall(app, false)
+            AppAction.FREEZE, AppAction.UNFREEZE -> {
+                val freeze = item.action == AppAction.FREEZE
+                val done = try {
+                    if (freeze) service.freezeApp(app) else service.unfreezeApp(app)
+                } catch (e: RemoteException) {
+                    false
+                }
+                val message = when {
+                    // Silo doesn't freeze Work's always-on VPN app.
+                    !done && freeze && isAlwaysOnVpn(service, packageName) -> R.string.freeze_refused_vpn
+                    !done -> R.string.freeze_state_unknown
+                    freeze -> R.string.freeze_success
+                    else -> R.string.unfreeze_success
+                }
+                Toast.makeText(context, context.getString(message, app.displayLabel), Toast.LENGTH_SHORT).show()
+                // The list shows the outcome either way.
+                refresh(true)
+            }
+            AppAction.LAUNCH -> {
+                // DummyActivity's UNFREEZE_AND_LAUNCH also launches apps that aren't frozen.
+                val intent = Intent(DummyActivity.UNFREEZE_AND_LAUNCH)
+                    .setComponent(ComponentName(context, DummyActivity::class.java))
+                    .putExtra(DummyActivity.EXTRA_PACKAGE_NAME, packageName)
+                    .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                DummyActivity.registerSameProcessRequest(intent)
+                context.startActivity(intent)
+            }
+            AppAction.CREATE_SHORTCUT -> loadIconAndAddUnfreezeShortcut(app, null)
+            // The sheet opens the permissions screen itself.
+            AppAction.PERMISSIONS -> Unit
+            AppAction.AUTO_FREEZE -> {
+                val list = LocalStorageManager.PREF_AUTO_FREEZE_LIST_WORK_PROFILE
+                if (storage.stringListContains(list, packageName)) {
+                    storage.removeFromStringList(list, packageName)
+                } else {
+                    storage.appendStringList(list, packageName)
+                }
+                backups.onSettingsChanged(connection.workService)
+            }
+            AppAction.REFREEZE_NOTIFICATION -> {
+                val ok = try {
+                    service.setRefreezeNotificationEnabled(packageName, item.checked != true)
+                } catch (e: RemoteException) {
+                    false
+                }
+                if (ok) {
+                    backups.onSettingsChanged(connection.workService)
+                } else {
+                    Toast.makeText(context, R.string.refreeze_notification_setting_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+            AppAction.ALLOW_WIDGETS -> {
+                val enable = item.checked != true
+                val changed = try {
+                    service.setCrossProfileWidgetProviderEnabled(packageName, enable)
+                } catch (e: RemoteException) {
+                    false
+                }
+                if (changed) {
+                    if (enable) widgetProviders.add(packageName) else widgetProviders.remove(packageName)
+                    backups.onSettingsChanged(connection.workService)
+                } else {
+                    Toast.makeText(context, context.getString(R.string.freeze_state_unknown, app.displayLabel),
+                        Toast.LENGTH_SHORT).show()
+                }
+                // The list shows the outcome either way.
+                refresh(true)
+            }
+            AppAction.ALLOW_INTERACTION -> {
+                val packages = HashSet(crossProfilePackages)
+                if (item.checked != true) packages.add(packageName) else packages.remove(packageName)
+                try {
+                    service.setCrossProfilePackages(ArrayList(packages))
+                    crossProfilePackages = packages
+                    backups.onSettingsChanged(connection.workService)
+                    refresh(true)
+                } catch (ignored: RemoteException) {
+                }
+            }
+        }
+    }
+
+    private fun isAlwaysOnVpn(service: IShelterService, packageName: String) = try {
+        service.alwaysOnVpnPackage == packageName
+    } catch (e: RemoteException) {
+        false
+    } catch (e: RuntimeException) {
+        false
+    }
+
+    /** Continue the clone after the MIUI warning. */
+    fun cloneAnyway(app: ApplicationInfoWrapper) {
+        miuiCloneWarning = null
+        installOrUninstall(app, true)
+    }
+
+    private fun installOrUninstall(app: ApplicationInfoWrapper, install: Boolean) {
+        val target = if (install) connection.service(!work) else service
+        // A clone into Work or an uninstall from Work changes the work apps a backup lists.
+        val workTarget = target.takeIf { install != work }
+        val callback = newInstallOrUninstallCallback(context.applicationContext, app, install, workTarget)
+        val sent = try {
+            if (target == null || !isServiceAlive(target)) {
+                false
+            } else {
+                if (install) target.installApp(app, callback) else target.uninstallApp(app, callback)
+                callback.watch(target.asBinder())
+                true
+            }
+        } catch (e: RemoteException) {
+            false
+        }
+        if (!sent) Toast.makeText(context, R.string.profile_unavailable, Toast.LENGTH_LONG).show()
+    }
+
+    private fun loadIconAndAddUnfreezeShortcut(app: ApplicationInfoWrapper, linkedApps: List<ApplicationInfoWrapper>?) {
+        val owner = WeakReference(this)
+        try {
+            // Ask the service for the current icon.
+            service?.loadIcon(app, object : ILoadIconCallback.Stub() {
+                override fun callback(icon: Bitmap?) {
+                    if (icon == null) return
+                    MAIN.post {
+                        // Android pins shortcuts only for the app in front; a tab change since the request is fine.
+                        val list = owner.get()
+                        if (list != null && list.connection.isInFront) list.addUnfreezeShortcut(app, linkedApps, icon)
+                    }
+                }
+            })
+        } catch (ignored: RemoteException) {
+        }
+    }
+
+    private fun addUnfreezeShortcut(app: ApplicationInfoWrapper, linkedApps: List<ApplicationInfoWrapper>?, icon: Bitmap) {
+        var id = "shelter-" + app.packageName
+        val launchIntent = Intent(DummyActivity.PUBLIC_UNFREEZE_AND_LAUNCH)
+            .setComponent(ComponentName(context, DummyActivity::class.java))
+            .putExtra(DummyActivity.EXTRA_PACKAGE_NAME, app.packageName)
+        if (!linkedApps.isNullOrEmpty()) {
+            val packages = linkedApps.joinToString(",") { it.packageName }
+            id += packages.hashCode()
+            launchIntent.putExtra(DummyActivity.EXTRA_LINKED_PACKAGES, packages)
+        }
+        launchIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        try {
+            Utility.createLauncherShortcut(context, launchIntent, Icon.createWithBitmap(icon), id, app.displayLabel)
+        } catch (e: IllegalStateException) {
+            // Silo left the foreground before Android took the request.
+            Toast.makeText(context, R.string.shortcut_create_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    class RefreshRequest(
+        val service: IShelterService,
+        private val showAll: Boolean,
+        private val includeWorkPolicy: Boolean,
+        private val deadline: Long,
+    ) {
+        private var invalidated = false
+
+        fun isCurrent(active: RefreshRequest?, now: Long) = this === active && !invalidated && now < deadline
+
+        fun invalidate() {
+            invalidated = true
+        }
+
+        fun needsRefresh(service: IShelterService?, showAll: Boolean) =
+            invalidated || this.service !== service || this.showAll != showAll
+
+        fun start(deliver: (RefreshResult?) -> Unit) {
+            try {
+                service.getApps(object : IGetAppsCallback.Stub() {
+                    override fun callback(apps: List<ApplicationInfoWrapper>?, widgets: List<String>?, packages: List<String>?) {
+                        deliver(if (apps == null || widgets == null || packages == null) null else RefreshResult(apps, widgets, packages))
+                    }
+                }, showAll, includeWorkPolicy, deadline)
+            } catch (e: RemoteException) {
+                deliver(null)
+            } catch (e: RuntimeException) {
+                deliver(null)
+            }
+        }
+    }
+
+    class RefreshResult(val apps: List<ApplicationInfoWrapper>, val widgets: List<String>, val packages: List<String>)
+
+    companion object {
+        private const val REFRESH_TIMEOUT_MS = 5_000L
+        private const val FRAMEWORK_PACKAGE = "android"
+        private val MAIN = Handler(Looper.getMainLooper())
+
+        // Lists on screen; main thread only.
+        private val ACTIVE = LinkedHashSet<AppListState>()
+
+        /** Reload the lists on screen and drop any snapshot that is still loading. */
+        fun refreshActive() {
+            for (list in ACTIVE.toList()) list.refresh(true)
+        }
+
+        private fun newInstallOrUninstallCallback(
+            context: Context, app: ApplicationInfoWrapper, install: Boolean, workService: IShelterService?,
+        ) =
+            object : InstallReply() {
+                override fun onResult(result: Int) {
+                    ContextCompat.getMainExecutor(context).execute {
+                        if (result == ShelterService.RESULT_NOT_CONFIRMED) {
+                            // It may have happened; a backup then covers it, once the work profile is reachable.
+                            workService?.let { AutomaticBackups.get(context).onSettingsChanged(it) }
+                            Toast.makeText(context, R.string.install_result_unconfirmed, Toast.LENGTH_LONG).show()
+                            refreshActive()
+                        } else if (result == Activity.RESULT_OK) {
+                            workService?.let { AutomaticBackups.get(context).onSettingsChanged(it) }
+                            Toast.makeText(context, context.getString(
+                                if (install) R.string.clone_success else R.string.uninstall_success, app.displayLabel),
+                                Toast.LENGTH_SHORT).show()
+                            refreshActive()
+                        } else if (result == ShelterService.RESULT_ALWAYS_ON_VPN) {
+                            Toast.makeText(context, context.getString(R.string.freeze_refused_vpn, app.displayLabel),
+                                Toast.LENGTH_LONG).show()
+                        } else if (result == ShelterService.RESULT_CANNOT_INSTALL_SYSTEM_APP) {
+                            Toast.makeText(context, if (install) R.string.clone_fail_system_app
+                                else R.string.uninstall_fail_system_app, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+    }
+}

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">కొనసాగించు</string>
+    <string name="device_admin_desc">యాప్ ఐసోలేషన్ సర్వీస్</string>
+    <string name="setup_wizard_welcome">Silo‌కు స్వాగతం</string>
+    <string name="setup_wizard_action_required"/>
+    <string name="setup_wizard_compatibility">అనుకూలత</string>
+    <string name="list_item_disabled">[ఫ్రోజెన్] %s</string>
+    <string name="uninstall_app">అన్‌ఇన్‌స్టాల్ చేయండి</string>
+    <string name="freeze_app">ఫ్రిజ్</string>
+    <string name="unfreeze_app">అన్‌ఫ్రిజ్</string>
+    <string name="launch">ప్రారంభించు</string>
+    <string name="search">శోధించండి</string>
+    <string name="settings">సెట్టింగ్స్</string>
+    <string name="settings_interaction">ఇంటరాక్షన్</string>
+    <string name="settings_cross_profile_file_chooser">ఫైల్ షట్ల్</string>
+    <string name="settings_services">సేవలు</string>
+    <string name="settings_about">గురించి</string>
+    <string name="settings_version">వర్షన్</string>
+    <string name="continue_anyway">ఏదైనా కొనసాగించండి</string>
+    <string name="format_minutes">%d నిమిషాలు</string>
+</resources>

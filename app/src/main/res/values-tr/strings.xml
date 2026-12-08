@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">Devam et</string>
+    <string name="device_admin_desc">Uygulama İzolasyon Hizmeti</string>
+    <string name="setup_wizard_welcome">Silo\'ya hoş geldiniz</string>
+    <string name="setup_wizard_compatibility">Uyumluluk</string>
+    <string name="setup_wizard_action_required">Eylem gerekli</string>
+    <string name="list_item_disabled">[Dondurulmuş] %s</string>
+    <string name="uninstall_app">Kaldır</string>
+    <string name="freeze_app">Dondur</string>
+    <string name="unfreeze_app">Aktifleştir</string>
+    <string name="launch">Çalıştır</string>
+    <string name="search">Ara</string>
+    <string name="settings">Ayarlar</string>
+    <string name="settings_interaction">Etkileşim</string>
+    <string name="settings_cross_profile_file_chooser">Dosya Köprüsü</string>
+    <string name="settings_services">Hizmetler</string>
+    <string name="settings_about">Hakkında</string>
+    <string name="settings_version">Sürüm</string>
+    <string name="continue_anyway">Devam et</string>
+</resources>

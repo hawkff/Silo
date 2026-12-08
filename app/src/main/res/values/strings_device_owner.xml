@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_owner_title">Device management</string>
+    <string name="device_owner_usb_heading">USB file transfer</string>
+    <string name="device_owner_scope">Applies to: Entire device</string>
+    <string name="device_owner_usb_restricted">Restricted by this app</string>
+    <string name="device_owner_usb_unset">No restriction set by this app</string>
+    <string name="device_owner_usb_unknown">Policy status unavailable</string>
+    <string name="device_owner_usb_scope">This policy applies across the device. It restricts file transfer over USB, not charging or all USB data.</string>
+    <string name="device_owner_usb_restrict">Restrict file transfer</string>
+    <string name="device_owner_usb_clear">Remove restriction</string>
+    <string name="device_owner_usb_confirm_restrict">Block USB file transfer across this device? To undo it, come back here and choose Remove restriction.</string>
+    <string name="device_owner_usb_confirm_clear">Remove only the USB file transfer restriction set by this app? Android or another admin may still block file transfer.</string>
+    <string name="device_owner_usb_check_again">Check again</string>
+    <string name="device_owner_usb_owner_required">Android did not grant access to this policy. Verify that this app is still the device owner, then check again.</string>
+    <string name="device_owner_usb_read_failed">Android could not read this policy. Check again. If the problem persists, contact your device administrator.</string>
+    <string name="device_owner_usb_write_failed">Android did not confirm the change. Review the policy status and try again. If the problem persists, contact your device administrator.</string>
+    <string name="device_owner_apps">Freeze apps</string>
+    <string name="device_owner_apps_note">A frozen app disappears from the launcher and can’t run until you unfreeze it here. It stays frozen after a restart. Silo, the active launcher, admin apps and their delegates, the always-on VPN app and system apps can’t be frozen.</string>
+    <string name="device_owner_apps_loading">Loading apps…</string>
+    <string name="device_owner_apps_unavailable">Android didn’t let Silo read the apps. Verify that this app is still the device owner, then reopen this screen.</string>
+    <string name="device_owner_app_id">App ID: %s</string>
+    <string name="device_owner_app_frozen">Frozen</string>
+    <string name="device_owner_app_not_frozen">Not frozen</string>
+</resources>

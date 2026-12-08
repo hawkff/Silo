@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="work_profile_controls">Work profile controls</string>
+    <string name="work_profile_controls_directions">To pause or resume your work profile, swipe down twice from the top of the screen and tap the Work apps tile. If it isn’t visible, edit your Quick Settings tiles to look for it.\n\nYou can also use the switch on the Work tab of your app drawer, if available.</string>
+    <string name="work_profile_controls_show_work_apps">Show work apps</string>
+</resources>

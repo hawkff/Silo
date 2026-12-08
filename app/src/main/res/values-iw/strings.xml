@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">להמשיך</string>
+    <string name="device_admin_desc">שירות בידוד אפליקציות</string>
+    <string name="setup_wizard_welcome">ברוכים הבאים Silo</string>
+    <string name="setup_wizard_compatibility">תאימות</string>
+    <string name="setup_wizard_action_required">פעולה נדרשת</string>
+    <string name="list_item_disabled">[מוקפא] %s</string>
+    <string name="uninstall_app">הסר התקנה</string>
+    <string name="freeze_app">הקפאה</string>
+    <string name="unfreeze_app">להפשיר</string>
+    <string name="launch">הרץ</string>
+    <string name="search">חיפוש</string>
+    <string name="settings">הגדרות</string>
+    <string name="settings_interaction">אינטראקציה</string>
+    <string name="settings_cross_profile_file_chooser">מעבורת קבצים</string>
+    <string name="settings_services">שירותים</string>
+    <string name="settings_about">אודות</string>
+    <string name="settings_version">גירסה</string>
+    <string name="continue_anyway">המשך בכל זאת</string>
+</resources>

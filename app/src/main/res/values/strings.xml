@@ -1,0 +1,156 @@
+<resources>
+    <string name="app_name" translatable="false">Silo</string>
+    <string name="first_run_alert_continue">Continue</string>
+    <string name="device_admin_label" translatable="false">Silo</string>
+    <string name="device_admin_desc">App Isolation Service</string>
+    <string name="payment_stub_description">Silo placeholder, not a payment app</string>
+
+    <!-- Setup Wizard -->
+    <string name="setup_wizard_welcome">Welcome to Silo</string>
+    <string name="setup_wizard_welcome_text">Silo runs apps in a separate <b>work profile</b>, a feature built into Android. Apps in the work profile keep their own data, and you can freeze them when you’re not using them.\n\nThe next pages explain what Silo needs and what to expect. Please read them before you continue.</string>
+    <string name="setup_wizard_permissions">Permissions</string>
+    <string name="setup_wizard_permissions_text">Silo doesn’t ask for any permissions to start. Setup creates a work profile and makes Silo its <b>profile owner</b>.\n\nInside the work profile, that gives Silo broad control, similar to a device admin. It has no such control outside the work profile. Most Silo features need this.\n\nSome features need permissions <b>outside</b> the work profile. Silo asks for those only when you turn the feature on.</string>
+    <string name="setup_wizard_compatibility">Compatibility</string>
+    <string name="setup_wizard_compatibility_text">Silo is built and tested on Android versions close to AOSP: AOSP itself, Google’s Android on Pixel phones, and <b>most open-source custom ROMs</b> such as LineageOS.\n\nSome phone makers change Android in ways that break work profiles. Silo only uses the work profile feature that Android provides, so <b>it can’t fix a broken work profile</b>.\n\nIf your Android version is known to break work profiles, you can continue, but Silo may not work correctly.</string>
+    <string name="setup_wizard_ready">Ready to set up</string>
+    <string name="setup_wizard_ready_text">Silo will now ask Android to create the work profile. Follow Android’s setup screens to the end.\n\nOn Android 7.1 or earlier, turn off Do Not Disturb first. You’ll need to <b>tap a notification</b> to finish setup.</string>
+    <string name="setup_wizard_please_wait">Setting up…</string>
+    <string name="setup_wizard_please_wait_text">Creating the work profile and setting up Silo.</string>
+    <string name="setup_wizard_failed">Setup didn’t finish</string>
+    <string name="setup_wizard_failed_text">Silo couldn’t set up the work profile.\n\nIf this phone already has a work profile that another app manages, Silo can’t take it over. Removing a work profile in Android’s settings <b>deletes its apps and data</b>.\n\nIf you didn’t cancel setup, the usual cause is a heavily modified Android version.</string>
+    <string name="setup_wizard_action_required">Action required</string>
+    <string name="setup_wizard_pending">Setup is still pending</string>
+    <string name="setup_wizard_pending_text">Android reported that setup finished, but Silo can’t reach the work profile yet. Make sure the work profile is on, then tap “Check again” or reopen Silo.</string>
+    <string name="setup_wizard_pending_notification_text">Open the Silo notification to finish setting up the work profile. If setup does not finish, tap the notification again or use “Check again” here.</string>
+    <string name="setup_wizard_check_again">Check again</string>
+    <string name="setup_wizard_start_over">Start over</string>
+
+    <!-- Notifications -->
+    <string name="notifications_important">Important</string>
+    <string name="finish_provision_title">Tap to finish setting up Silo</string>
+    <string name="finish_provision_desc">One more step finishes setting up the work profile.</string>
+    <string name="service_title">Silo service</string>
+    <string name="service_desc">Silo is running.</string>
+    <string name="service_auto_freeze_title">Auto freeze pending</string>
+    <string name="service_auto_freeze_desc">Apps opened with “Unfreeze and launch” freeze the next time you lock the screen.</string>
+    <string name="service_auto_freeze_now">Freeze now</string>
+    <string name="app_installing">Installing…</string>
+
+    <!-- Main UI -->
+    <string name="fragment_profile_main">Personal profile</string>
+    <string name="fragment_profile_work">Work profile</string>
+    <string name="list_item_disabled">[Frozen] %s</string>
+    <plurals name="apps_selected">
+        <item quantity="one">%d app selected</item>
+        <item quantity="other">%d apps selected</item>
+    </plurals>
+    <string name="app_list_empty">No apps to show</string>
+    <string name="app_list_no_match">No apps match “%s”</string>
+    <string name="app_actions">Show actions</string>
+    <string name="select">Select</string>
+
+    <!-- App Context Menu -->
+    <string name="clone_to_work_profile">Clone to work profile</string>
+    <string name="clone_to_main_profile">Clone to personal profile</string>
+    <string name="uninstall_app">Uninstall</string>
+    <string name="freeze_app">Freeze</string>
+    <string name="unfreeze_app">Unfreeze</string>
+    <string name="launch">Launch</string>
+    <string name="create_unfreeze_shortcut">Add unfreeze and launch shortcut</string>
+    <string name="unfreeze_and_launch">Unfreeze and launch</string>
+    <string name="auto_freeze">Auto freeze</string>
+    <string name="allow_cross_profile_widgets">Allow widgets in personal profile</string>
+    <string name="allow_cross_profile_interaction">Allow cross-profile interaction</string>
+
+    <!-- Action Bar Options Menu -->
+    <string name="search">Search</string>
+    <string name="freeze_all">Freeze marked apps</string>
+    <string name="create_freeze_all_shortcut">Add Freeze marked apps shortcut</string>
+    <string name="unfreeze_all">Unfreeze all work apps</string>
+    <string name="unfreeze_all_title">Unfreeze all work apps?</string>
+    <string name="unfreeze_all_message">Every frozen app in Work is unfrozen, including system apps you removed from Work. Freeze marked apps freezes the apps marked Auto freeze again.</string>
+    <string name="unfreeze_all_confirm">Unfreeze all</string>
+    <string name="unfreeze_all_none">Silo found no frozen work apps.</string>
+    <string name="unfreeze_all_unconfirmed">Couldn’t confirm the result. Some work apps may already be unfrozen; the Work tab shows each app’s state.</string>
+    <plurals name="unfreeze_all_done">
+        <item quantity="one">Unfroze %d work app.</item>
+        <item quantity="other">Unfroze %d work apps.</item>
+    </plurals>
+    <plurals name="unfreeze_all_refused">
+        <item quantity="one">Unfroze %1$d. Android kept %2$d app frozen; the Work tab shows each app’s state.</item>
+        <item quantity="other">Unfroze %1$d. Android kept %2$d apps frozen; the Work tab shows each app’s state.</item>
+    </plurals>
+    <string name="install_app_to_profile">Install APK in work profile</string>
+    <string name="install_app_to_profile_success">App installed in the work profile.</string>
+    <string name="install_in_progress">Another install is in progress. Try again when it finishes.</string>
+    <string name="install_app_to_profile_waiting">Reconnecting to the work profile. Silo sends the APK once it’s back.</string>
+    <string name="install_app_to_profile_unconfirmed">Couldn’t confirm that the work profile got the APK. If no install prompt appeared, choose the file again.</string>
+    <string name="install_result_unconfirmed">Android didn’t confirm whether the install or uninstall finished. Check the app list before you try again.</string>
+    <string name="request_busy">Silo is still finishing another request. Try again when it’s done.</string>
+    <string name="install_app_to_profile_failed">Couldn’t send the APK to the work profile. Make sure the work profile is on, then choose the file again.</string>
+    <string name="show_all">Show all apps</string>
+    <string name="show_all_warning">Changing apps that this list normally hides can crash them or cause other problems. This option helps when a modified Android version leaves needed system apps turned off in the work profile. Continue at your own risk.</string>
+    <string name="documents_ui">Open Files</string>
+    <string name="documents_ui_unavailable">No app on this device can open Files.</string>
+
+    <!-- Settings Options -->
+    <string name="settings">Settings</string>
+    <string name="settings_interaction">Interaction</string>
+    <string name="settings_cross_profile_picking">Pick files and photos across profiles</string>
+    <string name="settings_cross_profile_picking_desc">Pick personal files from work apps or work files from personal apps. Turning this off leaves Android’s own picker options and access you already granted unchanged.</string>
+    <string name="settings_cross_profile_picking_working">Checking the work profile…</string>
+    <string name="settings_cross_profile_picking_saving">Updating the work profile…</string>
+    <string name="settings_cross_profile_picking_restricted">Android restricts sharing into the work profile. If checked, this choice is paused. Uncheck it to keep sharing off when the restriction ends.</string>
+    <string name="settings_cross_profile_picking_unavailable">Can’t confirm the picker setting. Make sure your work profile is on, then reopen Settings.</string>
+    <string name="settings_cross_profile_file_chooser">File Shuttle</string>
+    <string name="settings_cross_profile_file_chooser_desc">Browse and copy files between profiles in the Files app. Apps that open files through Files get access to what you choose. If you choose a folder and allow access, the app can keep using everything in it, including new files and changes. Each profile’s storage stays separate.</string>
+    <string name="settings_cross_profile_file_chooser_unavailable">Not available on Android 10 or on low-memory devices.</string>
+    <string name="settings_cross_profile_file_chooser_unconfirmed">Your work profile hasn’t confirmed this setting, so File Shuttle may still be on there. Make sure your work profile is on, then reopen Settings or turn File Shuttle off again.</string>
+    <string name="settings_block_contacts_searching">Block contact search</string>
+    <string name="settings_block_contacts_searching_desc">Personal apps can’t search contacts in the work profile.</string>
+    <string name="settings_payment_stub">Payment app placeholder</string>
+    <string name="settings_payment_stub_desc">Adds a placeholder payment service to the personal profile, so Android’s contactless payment setting lets you choose a payment app in the work profile. This works around an Android bug when the personal profile has no payment app.</string>
+    <string name="settings_services">Services</string>
+    <string name="settings_auto_freeze_service">Auto freeze</string>
+    <string name="settings_auto_freeze_service_desc">When you lock the screen, freeze apps opened with “Unfreeze and launch”.</string>
+    <string name="settings_auto_freeze_delay">Auto freeze delay</string>
+    <string name="settings_dont_freeze_foreground">Skip apps on screen</string>
+    <string name="settings_dont_freeze_foreground_desc">Don’t freeze an app that’s on screen when you lock it, such as a music player. Freeze it later with Freeze marked apps.</string>
+    <string name="settings_about">About</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_source_code">Source code</string>
+    <string name="settings_source_code_url" translatable="false">https://github.com/hawkff/Silo</string>
+
+    <!-- Toast Long Texts -->
+    <string name="provision_finished">Silo is set up and is restarting. If it doesn’t open, open it again from your home screen.</string>
+    <string name="profile_unavailable">Can’t reach the other profile. Make sure your work profile is on, then try again.</string>
+    <string name="work_profile_not_found">Work profile not found. Restart Silo to set it up again.</string>
+    <string name="clone_success">Cloned %s</string>
+    <string name="uninstall_success">Uninstalled %s</string>
+    <string name="freeze_success">Froze %s</string>
+    <string name="unfreeze_success">Unfroze %s</string>
+    <string name="freeze_state_unknown">Couldn’t confirm the change to %s. The list shows its current state.</string>
+    <string name="clone_fail_system_app">Silo can’t clone system apps to a profile it doesn’t manage.</string>
+    <string name="uninstall_fail_system_app">Silo can’t uninstall system apps in a profile it doesn’t manage.</string>
+    <string name="unsupported_launcher">Your launcher doesn’t support shortcuts.</string>
+    <string name="freeze_all_success">Froze the apps marked Auto freeze.</string>
+    <string name="freeze_all_skipped_vpn">Didn’t freeze %s, Work’s always-on VPN.</string>
+    <plurals name="freeze_all_kept">
+        <item quantity="one">Android kept %d marked app unfrozen.</item>
+        <item quantity="other">Android kept %d marked apps unfrozen.</item>
+    </plurals>
+    <string name="freeze_refused_vpn">Silo doesn’t freeze %s: it’s Work’s always-on VPN.</string>
+    <string name="shortcut_create_success">Shortcut added to your home screen.</string>
+    <string name="shortcut_create_failed">Couldn’t add the shortcut because Silo left the screen. Try again.</string>
+    <string name="request_usage_stats">This needs <b>usage access</b>. On the next screen, turn it on for <b>both</b> Silo apps, personal and work.</string>
+    <string name="launch_app_fail">Can’t open %s. It has no screen to open.</string>
+    <string name="request_storage_manager">File Shuttle needs <b>all files access</b>. On the next screen, turn it on for <b>both</b> Silo apps, personal and work.</string>
+    <string name="request_system_alert">File Shuttle needs to <b>display over other apps</b> so it can start in the background. On the next screen, turn it on for <b>both</b> Silo apps, personal and work.</string>
+
+    <!-- MIUI -->
+    <string name="miui_cannot_clone">MIUI can’t clone non-system apps to another profile. Clone your app store, such as <b>Play Store</b>, to the other profile instead, then install apps from there.</string>
+    <string name="continue_anyway">Continue anyway</string>
+
+    <!-- Formats -->
+    <string name="format_minutes">%d min</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">继续</string>
+    <string name="device_admin_desc">App 隔离服务</string>
+    <string name="setup_wizard_welcome">欢迎来到 Silo</string>
+    <string name="setup_wizard_compatibility">兼容性</string>
+    <string name="setup_wizard_action_required">需要采取的行动</string>
+    <string name="list_item_disabled">[已冻结] %s</string>
+    <string name="uninstall_app">卸载</string>
+    <string name="freeze_app">冻结</string>
+    <string name="unfreeze_app">解除冻结</string>
+    <string name="launch">运行</string>
+    <string name="search">搜索</string>
+    <string name="settings">设置</string>
+    <string name="settings_interaction">交互</string>
+    <string name="settings_cross_profile_file_chooser">文件穿梭</string>
+    <string name="settings_services">服务</string>
+    <string name="settings_about">关于</string>
+    <string name="settings_version">版本</string>
+    <string name="continue_anyway">无视并继续</string>
+</resources>

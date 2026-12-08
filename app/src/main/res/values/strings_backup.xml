@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backups">Backups</string>
+    <string name="backups_open">Back up and restore</string>
+    <string name="backups_automatic_on">Automatic backups are on.</string>
+    <string name="backups_automatic_off">Export or import settings. Automatic backups are off.</string>
+
+    <string name="backup_manual">Export and import</string>
+    <string name="backup_export">Export</string>
+    <string name="backup_export_summary">Save Silo’s settings, work apps and their Auto freeze and notification choices to a file.</string>
+    <string name="backup_import">Import</string>
+    <string name="backup_import_summary">Restore from a backup file. You see what it contains before anything changes.</string>
+
+    <string name="backup_automatic">Automatic backups</string>
+    <string name="backup_automatic_summary">Silo saves an encrypted backup to a folder you choose a few seconds after you change a setting, and keeps the newest versions. Set a folder and a password to turn this on.</string>
+    <string name="backup_folder">Folder</string>
+    <string name="backup_not_set">Not set</string>
+    <string name="backup_password">Password</string>
+    <string name="backup_password_set">Set. Stored encrypted with a key that can’t leave this device.</string>
+    <string name="backup_password_confirm">Confirm password</string>
+    <string name="backup_password_mismatch">Passwords don’t match.</string>
+    <string name="backup_password_lost">Silo can’t recover a lost password. Without it, the backup can’t be restored.</string>
+    <string name="backup_strength_weak">Weak. Use at least 12 characters, or several unrelated words.</string>
+    <string name="backup_strength_fair">Fair. A longer password is harder to guess.</string>
+    <string name="backup_strength_strong">Strong.</string>
+    <string name="backup_versions">Versions to keep</string>
+    <string name="backup_versions_format">%d</string>
+    <string name="backup_now">Back up now</string>
+    <string name="backup_running">Backing up…</string>
+    <string name="backup_never">No backup yet.</string>
+    <string name="backup_last_success">Last backup %1$s: %2$s</string>
+    <string name="backup_last_failure">Last attempt %s failed.</string>
+    <string name="backup_attention">Silo couldn’t delete these files in the backup folder: %s</string>
+    <string name="backup_old_kept">Older backups were kept this time.</string>
+    <string name="backup_turn_off">Turn off automatic backups</string>
+    <string name="backup_turn_off_summary">Forget the folder and password. Backups already saved stay in the folder.</string>
+    <string name="backup_turn_off_confirm">Turn off automatic backups? Silo forgets the folder and password. Backups already saved stay in the folder.</string>
+    <string name="backup_turn_off_action">Turn off</string>
+    <string name="backup_error_title">Automatic backup failed</string>
+    <string name="backup_automatic_password_title">Automatic backup password</string>
+    <string name="backup_save">Save</string>
+
+    <string name="backup_export_title">Export backup</string>
+    <string name="backup_export_action">Export</string>
+    <string name="backup_export_plain">Export without encryption</string>
+    <string name="backup_export_plain_action">Export unencrypted</string>
+    <string name="backup_plain_selected">This file won’t be encrypted. Anyone who can open it can read it.</string>
+    <string name="backup_plain_warning_title">Export without encryption?</string>
+    <string name="backup_plain_warning">Any app or person that can open the file can read it. It lists your <b>work apps</b> and Silo’s settings. Keep it somewhere private and delete it when you no longer need it.</string>
+
+    <string name="backup_import_password_title">Backup password</string>
+    <string name="backup_import_password_summary">This backup is encrypted. Enter its password.</string>
+    <string name="backup_unlock">Open</string>
+    <string name="backup_wrong_password">Wrong password, or the file was changed.</string>
+    <string name="backup_preview_title">Import this backup?</string>
+    <string name="backup_preview_created">Saved %1$s by Silo %2$s.</string>
+    <string name="backup_preview_plain">This backup isn’t encrypted.</string>
+    <plurals name="backup_preview_settings">
+        <item quantity="one">%d setting</item>
+        <item quantity="other">%d settings</item>
+    </plurals>
+    <plurals name="backup_preview_work_apps">
+        <item quantity="one">%d work app</item>
+        <item quantity="other">%d work apps</item>
+    </plurals>
+    <plurals name="backup_preview_auto_freeze">
+        <item quantity="one">%d app marked Auto freeze</item>
+        <item quantity="other">%d apps marked Auto freeze</item>
+    </plurals>
+    <plurals name="backup_preview_refreeze">
+        <item quantity="one">%d app with a freeze notification</item>
+        <item quantity="other">%d apps with a freeze notification</item>
+    </plurals>
+    <plurals name="backup_preview_cross_profile">
+        <item quantity="one">%d app allowed to interact across profiles</item>
+        <item quantity="other">%d apps allowed to interact across profiles</item>
+    </plurals>
+    <plurals name="backup_preview_widgets">
+        <item quantity="one">%d app allowed to show widgets in Personal</item>
+        <item quantity="other">%d apps allowed to show widgets in Personal</item>
+    </plurals>
+    <string name="backup_preview_replace">Importing replaces Silo’s current settings, the Auto freeze list, freeze notifications and the cross-profile allowlists. Sharing between profiles widens only where you check it below. Apps aren’t installed or removed without asking.</string>
+    <string name="backup_preview_changes">Changes:</string>
+    <string name="backup_preview_change">%1$s: %2$s → %3$s</string>
+    <string name="backup_preview_add">%1$s: add %2$s</string>
+    <string name="backup_preview_remove">%1$s: remove %2$s</string>
+    <string name="backup_preview_not_installed">Not granted, because these apps aren’t installed in Work: %s</string>
+    <string name="backup_value_unknown">unknown</string>
+    <string name="backup_preview_sharing">This backup widens sharing between profiles. Each item stays as it is unless you check it:</string>
+    <string name="backup_share_file_shuttle">Turn on File Shuttle</string>
+    <string name="backup_share_picker">Turn on cross-profile picking</string>
+    <string name="backup_share_contacts">Let personal apps search work contacts</string>
+    <string name="backup_share_interaction">Allow cross-profile interaction for the apps listed above</string>
+    <string name="backup_share_widgets">Allow widgets in Personal for the apps listed above</string>
+    <string name="backup_import_action">Import</string>
+    <string name="backup_imported">Backup imported</string>
+    <string name="backup_imported_all">Everything you chose was applied.</string>
+    <string name="backup_not_applied">Not applied: %s. These need an access Silo doesn’t have, the work profile didn’t confirm them, or Android refused them. Set them again in Settings or in the app’s actions.</string>
+    <plurals name="backup_clone_offer">
+        <item quantity="one">%1$d app from the backup is in Personal but not in Work: %2$s. Clone it to Work?</item>
+        <item quantity="other">%1$d apps from the backup are in Personal but not in Work: %2$s. Clone them to Work?</item>
+    </plurals>
+    <plurals name="backup_missing_elsewhere">
+        <item quantity="one">%d app from the backup isn’t installed in either profile.</item>
+        <item quantity="other">%d apps from the backup aren’t installed in either profile.</item>
+    </plurals>
+    <string name="backup_clone_action">Clone</string>
+    <string name="backup_stop_waiting">Stop waiting</string>
+    <string name="backup_clone_unconfirmed">Silo stopped waiting for %s. Check the Work tab before cloning it again.</string>
+    <string name="backup_clone_without_notification">Couldn’t turn the freeze notification back on for: %s</string>
+    <string name="backup_not_now">Not now</string>
+    <plurals name="backup_cloned">
+        <item quantity="one">Cloned %1$d of %2$d app to Work.</item>
+        <item quantity="other">Cloned %1$d of %2$d apps to Work.</item>
+    </plurals>
+
+    <string name="backup_exporting">Exporting…</string>
+    <string name="backup_saving">Saving…</string>
+    <string name="backup_work_disconnected">Silo lost the connection to the work profile. Go back to reconnect. A file you’re saving still gets written.</string>
+    <string name="backup_reading">Reading the backup…</string>
+    <string name="backup_importing">Importing…</string>
+    <string name="backup_cloning">Cloning apps to Work…</string>
+    <string name="backup_export_done">Backup exported.</string>
+    <string name="backup_export_interrupted">Silo restarted before the export was saved, so nothing was written. If the file picker created an empty file, you can delete it. Try again.</string>
+    <string name="backup_error_invalid">This file isn’t a Silo backup this version can read.</string>
+    <string name="backup_error_too_large">This file is too large to be a Silo backup.</string>
+    <string name="backup_error_password">Silo can’t read the automatic backup password. Set it again.</string>
+    <string name="backup_error_store_password">Silo couldn’t store the password on this device.</string>
+    <string name="backup_error_write">Silo couldn’t write the backup. Check that the folder still exists and has space.</string>
+    <string name="backup_error_work_profile">Silo couldn’t reach the work profile. Make sure it’s on, then try again.</string>
+    <string name="backup_error_folder">Silo can no longer use the backup folder. Choose it again.</string>
+    <string name="backup_error_file">Silo couldn’t open or save the file.</string>
+</resources>

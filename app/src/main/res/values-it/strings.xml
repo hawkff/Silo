@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">Continua</string>
+    <string name="device_admin_desc">Servizio di isolazione app</string>
+    <string name="setup_wizard_welcome">Benvenuti in Silo</string>
+    <string name="setup_wizard_compatibility">Compatibilità</string>
+    <string name="setup_wizard_action_required">Azione richiesta</string>
+    <string name="list_item_disabled">[Congelata] %s</string>
+    <string name="uninstall_app">Disinstalla</string>
+    <string name="freeze_app">Congela</string>
+    <string name="unfreeze_app">Scongela</string>
+    <string name="launch">Avvia</string>
+    <string name="search">Cerca</string>
+    <string name="settings">Impostazioni</string>
+    <string name="settings_interaction">Interazione</string>
+    <string name="settings_cross_profile_file_chooser">Shuttle dei file</string>
+    <string name="settings_services">Servizi</string>
+    <string name="settings_about">Al riguardo</string>
+    <string name="settings_version">Versione</string>
+    <string name="continue_anyway">Continua comunque</string>
+</resources>

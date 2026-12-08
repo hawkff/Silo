@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">Tiếp tục</string>
+    <string name="device_admin_desc">Dịch vụ cô lập ứng dụng</string>
+    <string name="setup_wizard_welcome">Chào mừng đến Silo</string>
+    <string name="setup_wizard_compatibility">Sự tương thích</string>
+    <string name="setup_wizard_action_required">Yêu cầu hành động</string>
+    <string name="list_item_disabled">[Đã đóng băng] %s</string>
+    <string name="uninstall_app">Gỡ cài đặt</string>
+    <string name="freeze_app">Đóng băng</string>
+    <string name="unfreeze_app">Huỷ đóng băng</string>
+    <string name="launch">Chạy</string>
+    <string name="search">Tìm kiếm</string>
+    <string name="settings">Cài đặt</string>
+    <string name="settings_interaction">Tương tác</string>
+    <string name="settings_cross_profile_file_chooser">Chia sẻ tệp</string>
+    <string name="settings_services">Dịch vụ</string>
+    <string name="settings_about">Giới thiệu</string>
+    <string name="settings_version">Phiên bản</string>
+    <string name="continue_anyway">Vẫn tiếp tục</string>
+</resources>

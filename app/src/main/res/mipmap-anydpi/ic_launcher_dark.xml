@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Before Android 8: the central 96 units of the adaptive canvas on a rounded square. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <path android:fillColor="@color/ic_launcher_bg_dark"
+        android:pathData="M23.2,4H72.8A19.2,19.2 0,0 1,92,23.2V72.8A19.2,19.2 0,0 1,72.8,92H23.2A19.2,19.2 0,0 1,4,72.8V23.2A19.2,19.2 0,0 1,23.2,4Z" />
+    <group android:translateX="-6" android:translateY="-6">
+        <path android:fillColor="@color/ic_launcher_top_dark" android:pathData="@string/silo_mark_top_path" />
+        <path android:fillColor="@color/ic_launcher_bottom_dark" android:pathData="@string/silo_mark_bottom_path" />
+    </group>
+</vector>

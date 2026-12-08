@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appearance">Appearance</string>
+    <string name="appearance_theme">Theme</string>
+    <string name="theme_mode_system">System</string>
+    <string name="theme_mode_light">Light</string>
+    <string name="theme_mode_dark">Dark</string>
+    <string name="palette_material_you" translatable="false">Material You</string>
+    <string name="palette_material_you_unavailable">Wallpaper colors need Android 12. Fixed colors are used instead.</string>
+    <string name="palette_dracula" translatable="false">Dracula</string>
+    <string name="palette_nord" translatable="false">Nord</string>
+    <string name="palette_ayu" translatable="false">Ayu</string>
+    <string name="palette_terminal">Terminal</string>
+    <string name="pure_black">Pure black</string>
+    <string name="pure_black_summary">Use black backgrounds in dark mode</string>
+    <string name="blend_wallpaper">Blend with wallpaper</string>
+    <string name="blend_wallpaper_summary">Shift accent colors toward your wallpaper colors</string>
+    <string name="glass">Liquid glass</string>
+    <string name="glass_summary">Frosted bars; sheets and dialogs stay solid</string>
+    <string name="glass_opacity">Opacity</string>
+    <string name="glass_opacity_note">Lower values are limited so text stays readable.</string>
+    <string name="glass_opacity_fallback">Without blur, bars draw at %1$d%% to keep text readable over sharp content.</string>
+    <string name="glass_blur">Blur</string>
+    <string name="glass_rim">Rim brightness</string>
+    <string name="glass_tint">Tint from colors</string>
+    <string name="glass_tint_summary">Tint the glass with the accent color</string>
+    <string name="glass_fallback_note">Blur needs Android 13 or later. With battery saver on or animations off, Silo draws a plain tinted surface instead.</string>
+    <string name="glass_preview">Glass preview</string>
+    <string name="value_percent">%1$d%%</string>
+    <string name="value_dp">%1$d dp</string>
+    <string name="app_icon">App icon</string>
+    <string name="app_icon_change">Silo closes to change its icon. Some launchers take a moment to show the new one.</string>
+    <string name="app_icon_change_confirm">Change icon</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="tab_personal">Personal</string>
+    <string name="tab_work">Work</string>
+    <string name="more_options">More options</string>
+    <string name="close_search">Close search</string>
+    <string name="back">Back</string>
+    <string name="next">Next</string>
+</resources>

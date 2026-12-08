@@ -1,0 +1,325 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:installLocation="internalOnly" >
+
+    <uses-feature android:name="android.software.device_admin" android:required="true"/>
+    <uses-feature android:name="android.software.managed_users" android:required="true"/>
+
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+    <uses-permission android:maxSdkVersion="25"
+        android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.NFC" />
+    <!-- Keeps the permission watcher's periodic job across reboots. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- For querying apps on Android R and later -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+        </intent>
+        <intent>
+            <action android:name="android.app.action.PROVISION_MANAGED_PROFILE" />
+        </intent>
+        <!-- Android's settings screens that Work profile security opens; Silo pins the system handler. -->
+        <intent>
+            <action android:name="com.android.settings.MORE_SECURITY_PRIVACY_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="com.android.settings.security.SECURITY_ADVANCED_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.SECURITY_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="com.android.settings.TRUSTED_CREDENTIALS" />
+        </intent>
+        <!-- VPN apps in Work, for always-on VPN, and Android's VPN settings. -->
+        <intent>
+            <action android:name="android.net.VpnService" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.VPN_SETTINGS" />
+        </intent>
+        <!-- Apps that open a web link Silo received from the other profile. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="http" />
+        </intent>
+    </queries>
+
+    <!-- largeHeap: a backup's 64 MiB Argon2 key derivation would otherwise pass three quarters of the
+         default heap, and Android then destroys the stopped MainActivity, which ends the work connection. -->
+    <application
+        android:name="xyz.serenitty.silo.ShelterApplication"
+        android:allowBackup="false"
+        android:largeHeap="true"
+        android:icon="@mipmap/ic_launcher_dark"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme">
+
+        <!-- The main activity for UI -->
+        <activity android:name="xyz.serenitty.silo.ui.MainActivity"
+            android:launchMode="singleTask"
+            android:exported="false" />
+
+        <!-- Launcher icons. LauncherIcon keeps exactly one alias enabled. -->
+        <activity-alias android:name="xyz.serenitty.silo.ui.LauncherLight"
+            android:targetActivity="xyz.serenitty.silo.ui.MainActivity"
+            android:icon="@mipmap/ic_launcher_light"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="xyz.serenitty.silo.ui.LauncherDark"
+            android:targetActivity="xyz.serenitty.silo.ui.MainActivity"
+            android:icon="@mipmap/ic_launcher_dark"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Setup Wizard -->
+        <activity android:name="xyz.serenitty.silo.ui.SetupWizardActivity"
+            android:launchMode="singleTask"
+            android:exported="false"/>
+
+        <!-- The Settings activity -->
+        <activity android:name="xyz.serenitty.silo.ui.SettingsActivity"
+            android:label="@string/settings" />
+
+        <!-- An activity that wraps intents that cross the profile boundary -->
+        <!-- Needed because only cross-profile Activity intents are supported -->
+        <activity android:name="xyz.serenitty.silo.ui.DummyActivity"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.AppCompat.Translucent.NoTitleBar"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="${applicationId}.action.FINALIZE_PROVISION" />
+                <action android:name="${applicationId}.action.TRY_START_SERVICE" />
+                <action android:name="${applicationId}.action.INSTALL_PACKAGE" />
+                <action android:name="${applicationId}.action.UNINSTALL_PACKAGE" />
+                <action android:name="${applicationId}.action.UNFREEZE_AND_LAUNCH" />
+                <action android:name="${applicationId}.action.PUBLIC_UNFREEZE_AND_LAUNCH" />
+                <action android:name="${applicationId}.action.PUBLIC_FREEZE_ALL" />
+                <action android:name="${applicationId}.action.FREEZE_ALL_IN_LIST" />
+                <!-- We need two of these to avoid being prompted with an action chooser dialog -->
+                <!-- When the intent is actually already forwarded to work profile -->
+                <action android:name="${applicationId}.action.START_FILE_SHUTTLE" />
+                <action android:name="${applicationId}.action.START_FILE_SHUTTLE_2" />
+                <action android:name="${applicationId}.action.SYNCHRONIZE_PREFERENCE" />
+                <action android:name="${applicationId}.action.OPEN_LINK_IN_WORK" />
+                <action android:name="${applicationId}.action.OPEN_LINK_IN_PERSONAL" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Answers each work service request in its own instance, so a busy DummyActivity never drops one.
+             Exported for the same reason as DummyActivity: the platform forwards it across profiles. -->
+        <activity android:name="xyz.serenitty.silo.ui.DummyActivity$StartServiceActivity"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.AppCompat.Translucent.NoTitleBar"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="${applicationId}.action.START_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Offers a web link to the other profile after the user confirms it. Exported so other apps can open links
+             with it; disabled until the link choice for this profile is on. Its own task, so it returns to the app. -->
+        <activity android:name="xyz.serenitty.silo.ui.CrossProfileLinkActivity"
+            android:label="@string/open_link_in_other_profile"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.AppCompat.Translucent.NoTitleBar"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name="xyz.serenitty.silo.ui.DeviceOwnerActivity"
+            android:label="@string/device_owner_title"
+            android:exported="false" />
+
+        <activity android:name="xyz.serenitty.silo.ui.DummyActivity$FreezeAllNotificationActivity"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.AppCompat.Translucent.NoTitleBar"
+            android:exported="false" />
+
+        <!-- Its own task: the tile returns to the app the user left. -->
+        <activity android:name="xyz.serenitty.silo.ui.DummyActivity$FreezeAllTileActivity"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.AppCompat.Translucent.NoTitleBar"
+            android:exported="false" />
+
+        <!-- The Android 7 completion notification delegates here. -->
+        <activity android:name="xyz.serenitty.silo.ui.FinalizeActivity"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.AppCompat.Translucent.NoTitleBar"
+            android:exported="false" />
+
+        <activity android:name="xyz.serenitty.silo.ui.ProvisioningCallbacksActivity"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.AppCompat.Translucent.NoTitleBar"
+            android:permission="android.permission.BIND_DEVICE_ADMIN"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.app.action.PROVISIONING_SUCCESSFUL" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity-alias android:name="${applicationId}.IntegratedProvisioningCallbacks"
+            android:targetActivity="xyz.serenitty.silo.ui.ProvisioningCallbacksActivity"
+            android:enabled="@bool/device_owner_integrated_provisioning"
+            android:permission="android.permission.BIND_DEVICE_ADMIN"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.app.action.GET_PROVISIONING_MODE" />
+                <action android:name="android.app.action.ADMIN_POLICY_COMPLIANCE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Implementation of the device policy controller -->
+        <receiver android:name="xyz.serenitty.silo.receivers.ShelterDeviceAdminReceiver"
+            android:label="@string/device_admin_label"
+            android:description="@string/device_admin_desc"
+            android:permission="android.permission.BIND_DEVICE_ADMIN"
+            android:exported="true">
+            <meta-data android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+                <action android:name="android.app.action.DEVICE_ADMIN_DISABLED" />
+                <action android:name="android.app.action.PROFILE_PROVISIONING_COMPLETE" />
+            </intent-filter>
+        </receiver>
+
+        <receiver android:name="xyz.serenitty.silo.receivers.RefreezeNotificationReceiver"
+            android:exported="false" />
+
+        <!-- The Deny action of a permission watcher notification. -->
+        <receiver android:name="xyz.serenitty.silo.receivers.PermissionDenyReceiver"
+            android:exported="false" />
+
+        <receiver android:name="xyz.serenitty.silo.receivers.PackageReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- A FileProvider that proxies opened Fd from the other profile -->
+        <provider
+            android:name="xyz.serenitty.silo.util.FileProviderProxy"
+            android:authorities="${applicationId}.files"
+            android:grantUriPermissions="true"
+            android:exported="false">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- A DocumentsProvider that lists files in another profile -->
+        <provider
+            android:name="xyz.serenitty.silo.util.CrossProfileDocumentsProvider"
+            android:authorities="${applicationId}.documents"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS"
+            android:exported="true"
+            android:enabled="false">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+
+        <!-- Core service running on both the main profile and the work profile -->
+        <!-- Only the profile owner starts these systemExempted foreground services. No exact alarms are needed. -->
+        <service android:name="xyz.serenitty.silo.services.ShelterService"
+                android:exported="true"
+                tools:ignore="ForegroundServicePermission"
+                android:foregroundServiceType="systemExempted"
+                android:permission="android.permission.BIND_DEVICE_ADMIN"/>
+
+        <!-- Service to forward file information between profiles -->
+        <service android:name="xyz.serenitty.silo.services.FileShuttleService"
+                android:exported="true"
+                android:permission="android.permission.BIND_DEVICE_ADMIN" />
+
+        <!-- A hack service to ensure every ShelterService is killed when App is removed -->
+        <!-- from recent tasks -->
+        <service android:name="xyz.serenitty.silo.services.KillerService" />
+
+        <!-- Service to freeze apps on screen lock -->
+        <service android:name="xyz.serenitty.silo.services.FreezeService"
+            tools:ignore="ForegroundServicePermission"
+            android:foregroundServiceType="systemExempted" />
+
+        <!-- Exported for System UI, which alone holds the permission to bind tiles. -->
+        <service android:name="xyz.serenitty.silo.services.FreezeTileService"
+            android:label="@string/freeze_all"
+            android:icon="@drawable/ic_freeze_all_24dp"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service android:name="xyz.serenitty.silo.services.PermissionWatcherJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
+
+        <!-- Payment stub service -->
+        <service android:name="xyz.serenitty.silo.services.PaymentStubService"
+            android:exported="true"
+            android:enabled="false"
+            android:permission="android.permission.BIND_NFC_SERVICE">
+            <intent-filter>
+                <action android:name="android.nfc.cardemulation.action.HOST_APDU_SERVICE"/>
+            </intent-filter>
+            <meta-data android:name="android.nfc.cardemulation.host_apdu_service"
+                android:resource="@xml/payment_stub"/>
+        </service>
+
+    </application>
+
+</manifest>

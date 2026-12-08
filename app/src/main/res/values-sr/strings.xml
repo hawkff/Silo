@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">Настави</string>
+    <string name="device_admin_desc">Услуга изолације апликација</string>
+    <string name="setup_wizard_welcome">Добродошли у Silo</string>
+    <string name="setup_wizard_compatibility">Компатибилност</string>
+    <string name="setup_wizard_action_required">Потребна радња</string>
+    <string name="list_item_disabled">[Замрзнуто] %s</string>
+    <string name="uninstall_app">Деинсталирај</string>
+    <string name="freeze_app">Замрзни</string>
+    <string name="unfreeze_app">Одмрзни</string>
+    <string name="launch">Покрени</string>
+    <string name="search">Претрага</string>
+    <string name="settings">Подешавања</string>
+    <string name="settings_interaction">Интеракција</string>
+    <string name="settings_cross_profile_file_chooser">Фајл шатл</string>
+    <string name="settings_services">Услуге</string>
+    <string name="settings_about">О апликацији</string>
+    <string name="settings_version">Верзија</string>
+    <string name="continue_anyway">Свеједно настави</string>
+</resources>

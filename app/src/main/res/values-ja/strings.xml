@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">続行</string>
+    <string name="device_admin_desc">アプリ隔離サービス</string>
+    <string name="setup_wizard_welcome">Siloへようこそ</string>
+    <string name="setup_wizard_compatibility">互換性</string>
+    <string name="setup_wizard_action_required">操作が必要です</string>
+    <string name="list_item_disabled">[凍結中%s]</string>
+    <string name="uninstall_app">アンインストール</string>
+    <string name="freeze_app">凍結</string>
+    <string name="unfreeze_app">凍結解除</string>
+    <string name="launch">起動</string>
+    <string name="search">検索</string>
+    <string name="settings">設定</string>
+    <string name="settings_interaction">対話型</string>
+    <string name="settings_cross_profile_file_chooser">ファイルシャトル</string>
+    <string name="settings_services">サービス</string>
+    <string name="settings_about">このアプリについて</string>
+    <string name="settings_version">バージョン</string>
+    <string name="continue_anyway">無視して続行</string>
+</resources>

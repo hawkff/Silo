@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_run_alert_continue">Продовжити</string>
+    <string name="device_admin_desc">Сервіс ізоляції додатку</string>
+    <string name="setup_wizard_welcome">Ласкаво просимо до Silo</string>
+</resources>
