@@ -22,6 +22,16 @@ class PermissionWatcherTest {
     }
 
     @Test
+    fun expandingVisibilityBaselinesUnknownAppsButStillReportsChangesToKnownApps() {
+        val previous = mapOf("a.held@1" to setOf(camera))
+        val current = mapOf("a.held@1" to setOf(camera, contacts), "b.service@2" to setOf(camera))
+        assertEquals(listOf("a.held@1" to contacts),
+            PermissionWatcher.newGrants(previous, current, visibilityExpanded = true))
+        val next = current + ("b.service@2" to setOf(camera, contacts))
+        assertEquals(listOf("b.service@2" to contacts), PermissionWatcher.newGrants(current, next))
+    }
+
+    @Test
     fun anUnchangedSnapshotReportsNothing() {
         val grants = mapOf("a.held" to setOf(camera, contacts))
         assertEquals(emptyList<Pair<String, String>>(), PermissionWatcher.newGrants(grants, grants))

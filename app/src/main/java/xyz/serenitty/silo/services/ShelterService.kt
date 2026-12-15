@@ -108,7 +108,14 @@ class ShelterService : Service() {
 
         override fun loadIcon(info: ApplicationInfoWrapper, callback: ILoadIconCallback) {
             thread {
-                val icon = Utility.drawableToBitmap(info.info.loadUnbadgedIcon(packageManager))
+                val icon = try {
+                    val app = packageManager.getApplicationInfo(info.packageName, APP_FLAGS)
+                    Utility.drawableToBitmap(app.loadUnbadgedIcon(packageManager))
+                } catch (e: PackageManager.NameNotFoundException) {
+                    return@thread // Uninstalled since the list loaded.
+                } catch (e: RuntimeException) {
+                    return@thread // Keep the default icon if the package's resources can't load.
+                }
                 try {
                     callback.callback(icon)
                 } catch (e: RemoteException) {
@@ -185,11 +192,8 @@ class ShelterService : Service() {
             require(isProfileOwner) { "Cannot unfreeze apps without being profile owner" }
             var unfrozen = 0
             var refused = 0
-            val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
-            for (info in packageManager.getInstalledApplications(flags)) {
-                // Frozen apps stay installed; packages only installed in another profile do not.
-                if (info.packageName == packageName || info.flags and ApplicationInfo.FLAG_INSTALLED == 0
-                    || !isHidden(info.packageName)) continue
+            for (info in installedApps()) {
+                if (!isHidden(info.packageName)) continue
                 val done = try {
                     policyManager.setApplicationHidden(adminComponent, info.packageName, false)
                 } catch (e: RuntimeException) {
@@ -356,17 +360,24 @@ class ShelterService : Service() {
         return false
     }
 
+    // MATCH_UNINSTALLED_PACKAGES includes frozen apps, but also apps installed only in other profiles.
+    private fun installedApps() = packageManager.getInstalledApplications(APP_FLAGS).asSequence()
+        .filter { it.packageName != packageName && it.flags and ApplicationInfo.FLAG_INSTALLED != 0 }
+
     private fun loadApps(showAll: Boolean): List<ApplicationInfoWrapper> {
-        val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
+        // Match both getLaunchIntentForPackage categories in two queries instead of two per system app.
+        val launchable = if (showAll) emptySet() else buildSet {
+            for (category in listOf(Intent.CATEGORY_INFO, Intent.CATEGORY_LAUNCHER)) {
+                val intent = Intent(Intent.ACTION_MAIN).addCategory(category)
+                packageManager.queryIntentActivities(intent, PackageManager.MATCH_SYSTEM_ONLY)
+                    .mapTo(this) { it.activityInfo.packageName }
+            }
+        }
         val apps = mutableListOf<ApplicationInfoWrapper>()
-        for (info in packageManager.getInstalledApplications(flags)) {
-            val pkg = info.packageName
-            if (packageName == pkg) continue
-            val hidden = isHidden(pkg)
-            val installedByUser = (info.flags and ApplicationInfo.FLAG_SYSTEM) == 0
-                    && (info.flags and ApplicationInfo.FLAG_INSTALLED) != 0
-            if (showAll || installedByUser || hidden || packageManager.getLaunchIntentForPackage(pkg) != null) {
-                apps += ApplicationInfoWrapper(info).loadLabel(packageManager).apply { isHidden = hidden }
+        for (info in installedApps()) {
+            val hidden = isHidden(info.packageName)
+            if (showAll || hidden || info.flags and ApplicationInfo.FLAG_SYSTEM == 0 || info.packageName in launchable) {
+                apps += ApplicationInfoWrapper(info, packageManager, hidden)
             }
         }
         apps.sortWith(compareBy<ApplicationInfoWrapper> { it.isHidden }.thenBy { it.label })
@@ -390,6 +401,7 @@ class ShelterService : Service() {
         // Android didn't answer, or the process waiting for it ended; the install or uninstall may still have happened.
         const val RESULT_NOT_CONFIRMED = 100003
 
+        private const val APP_FLAGS = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
         private const val NOTIFICATION_ID = 0x49a11
         // Keep one slot for a follow-up that arrives before the last callback's worker exits.
         private val APP_SNAPSHOTS = ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, ArrayBlockingQueue(1))

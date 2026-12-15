@@ -38,13 +38,13 @@ import java.util.concurrent.TimeUnit
 /**
  * Opt-in, in the work profile: notifies when a work app gains a runtime permission. It compares the granted runtime
  * permissions of every work app with a saved snapshot when an app is installed or updated while Silo's work process
- * runs, when that process starts, and from a periodic job. Package visibility limits it to apps Silo can see, which
- * the manifest's queries define: apps without a MAIN activity are not watched.
+ * runs, when that process starts, and from a periodic job. This includes services without a launcher entry.
  */
 object PermissionWatcher {
     private const val TAG = "PermissionWatcher"
     private const val CHANNEL_ID = "permission_watcher"
     private const val JOB_ID = 0x5113
+    private const val ALL_PACKAGES_SNAPSHOT = "all_packages"
     private val JOB_PERIOD_MS = TimeUnit.MINUTES.toMillis(15)
     internal const val ACTION_DENY = BuildConfig.APPLICATION_ID + ".action.DENY_PERMISSION"
     internal const val EXTRA_GENERATION = "generation"
@@ -131,7 +131,9 @@ object PermissionWatcher {
         if (!isEnabled() || !Utility.isWorkProfileOwner(context)) return@synchronized
         val current = currentGrants(context)
         val previous = snapshot(context).all.mapValues { (_, value) -> (value as? Set<*>)?.filterIsInstance<String>()?.toSet().orEmpty() }
-        val gained = newGrants(previous, current)
+        // Older snapshots on Android 11+ couldn't see every package. Baseline only unknown installations once.
+        val expanded = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && ALL_PACKAGES_SNAPSHOT !in previous
+        val gained = newGrants(previous, current, expanded)
         val undelivered = when {
             gained.isEmpty() -> gained
             !canNotify(context) -> gained
@@ -153,8 +155,12 @@ object PermissionWatcher {
     }
 
     /** The permissions in [current] that [previous] did not hold, as snapshot key and permission pairs. */
-    internal fun newGrants(previous: Map<String, Set<String>>, current: Map<String, Set<String>>): List<Pair<String, String>> =
-        current.flatMap { (packageName, granted) -> (granted - previous[packageName].orEmpty()).map { packageName to it } }
+    internal fun newGrants(
+        previous: Map<String, Set<String>>, current: Map<String, Set<String>>, visibilityExpanded: Boolean = false,
+    ): List<Pair<String, String>> = current.flatMap { (install, granted) ->
+        if (visibilityExpanded && install !in previous) emptyList()
+        else (granted - previous[install].orEmpty()).map { install to it }
+    }
 
     // Snapshot keys name the installation, so a reinstalled app does not inherit its predecessor's grants.
     // Package names can't contain the separator.
@@ -180,7 +186,9 @@ object PermissionWatcher {
     // Committed, so a comparison never runs against a snapshot that is not on disk.
     @SuppressLint("UseKtx")
     private fun saveSnapshot(context: Context, grants: Map<String, Set<String>>): Boolean =
-        snapshot(context).edit().clear().apply { for ((packageName, granted) in grants) putStringSet(packageName, granted) }.commit()
+        snapshot(context).edit().clear().putBoolean(ALL_PACKAGES_SNAPSHOT, true).apply {
+            for ((install, granted) in grants) putStringSet(install, granted)
+        }.commit()
 
     private fun generation() =
         LocalStorageManager.getInstance().getLong(LocalStorageManager.PREF_PERMISSION_WATCHER_GENERATION, 0)
