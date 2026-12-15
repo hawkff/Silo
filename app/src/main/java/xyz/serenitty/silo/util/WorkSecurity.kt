@@ -91,7 +91,7 @@ object WorkSecurity {
                     && services[0].applicationInfo.targetSdkVersion >= Build.VERSION_CODES.N
                     && services.none { it.metaData?.getBoolean(VpnService.SERVICE_META_DATA_SUPPORTS_ALWAYS_ON, true) == false }
             }
-            .map { (_, services) -> ApplicationInfoWrapper(services[0].applicationInfo).loadLabel(packages) }
+            .map { (_, services) -> ApplicationInfoWrapper(services[0].applicationInfo, packages) }
             .sortedBy { it.label }
     }
 

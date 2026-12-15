@@ -336,6 +336,9 @@ class AppListState(
                     if (freeze) service.freezeApp(app) else service.unfreezeApp(app)
                 } catch (e: RemoteException) {
                     false
+                } catch (e: RuntimeException) {
+                    // Android can refuse a protected system package.
+                    false
                 }
                 val message = when {
                     // Silo doesn't freeze Work's always-on VPN app.

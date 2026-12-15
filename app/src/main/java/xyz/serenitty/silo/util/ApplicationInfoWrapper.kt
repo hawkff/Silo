@@ -5,35 +5,32 @@ import android.content.pm.PackageManager
 import android.os.Parcel
 import android.os.Parcelable
 
-class ApplicationInfoWrapper(val info: ApplicationInfo) : Parcelable {
-    var label: String? = null
-        private set
+// The entire Work list shares one Binder transaction. Keep ApplicationInfo in the source profile.
+class ApplicationInfoWrapper private constructor(
+    val packageName: String,
+    private val appFlags: Int,
+    val label: String?,
+    val isHidden: Boolean,
+    val sourceDir: String?,
+    val splitApks: Array<String>?,
+) : Parcelable {
+    constructor(info: ApplicationInfo, pm: PackageManager? = null, isHidden: Boolean = false) : this(
+        info.packageName, info.flags, pm?.getApplicationLabel(info)?.toString(), isHidden,
+        // Silo enables system apps by package name. Only regular apps need APK paths for cloning.
+        if (info.flags and ApplicationInfo.FLAG_SYSTEM == 0) info.sourceDir else null,
+        if (info.flags and ApplicationInfo.FLAG_SYSTEM == 0) info.splitSourceDirs else null,
+    )
 
-    // Only set from ShelterService
-    var isHidden = false
-        internal set
-
-    fun loadLabel(pm: PackageManager): ApplicationInfoWrapper {
-        label = pm.getApplicationLabel(info).toString()
-        return this
-    }
-
-    val packageName: String
-        get() = info.packageName
-
-    val sourceDir: String?
-        get() = info.sourceDir
-
-    val splitApks: Array<String>?
-        get() = info.splitSourceDirs
-
-    val isSystem: Boolean
-        get() = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+    val isInstalled: Boolean get() = appFlags and ApplicationInfo.FLAG_INSTALLED != 0
+    val isSystem: Boolean get() = appFlags and ApplicationInfo.FLAG_SYSTEM != 0
 
     override fun writeToParcel(dest: Parcel, flags: Int) {
-        dest.writeParcelable(info, flags)
+        dest.writeString(packageName)
+        dest.writeInt(appFlags)
         dest.writeString(label)
         dest.writeByte((if (isHidden) 1 else 0).toByte())
+        dest.writeString(sourceDir)
+        dest.writeStringArray(splitApks)
     }
 
     override fun describeContents(): Int = 0
@@ -43,14 +40,10 @@ class ApplicationInfoWrapper(val info: ApplicationInfo) : Parcelable {
         val CREATOR = object : Parcelable.Creator<ApplicationInfoWrapper> {
             override fun newArray(size: Int): Array<ApplicationInfoWrapper?> = arrayOfNulls(size)
 
-            override fun createFromParcel(source: Parcel): ApplicationInfoWrapper {
-                @Suppress("DEPRECATION")
-                val info = source.readParcelable<ApplicationInfo>(ApplicationInfo::class.java.classLoader)
-                return ApplicationInfoWrapper(requireNotNull(info)).apply {
-                    label = source.readString()
-                    isHidden = source.readByte().toInt() != 0
-                }
-            }
+            override fun createFromParcel(source: Parcel) = ApplicationInfoWrapper(
+                requireNotNull(source.readString()), source.readInt(), source.readString(), source.readByte().toInt() != 0,
+                source.readString(), source.createStringArray(),
+            )
         }
     }
 }

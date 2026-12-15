@@ -174,7 +174,7 @@ private class SecurityState(
         && !(Utility.isLinkActivityEnabled(context) && Utility.hasProfileRoute(context, Intent(DummyActivity.OPEN_LINK_IN_WORK)))
 
     private fun personalApp(packageName: String): ApplicationInfoWrapper = try {
-        ApplicationInfoWrapper(context.packageManager.getApplicationInfo(packageName, 0)).loadLabel(context.packageManager)
+        ApplicationInfoWrapper(context.packageManager.getApplicationInfo(packageName, 0), context.packageManager)
     } catch (e: PackageManager.NameNotFoundException) {
         // Allowed in Work but not installed here, or hidden from Silo.
         ApplicationInfoWrapper(ApplicationInfo().also { it.packageName = packageName })
@@ -186,7 +186,7 @@ private class SecurityState(
         val installed = packages.getInstalledPackages(PackageManager.GET_PERMISSIONS)
         return installed
             .filter { it.packageName != context.packageName && it.requestedPermissions?.contains(Manifest.permission.READ_CALENDAR) == true }
-            .mapNotNull { it.applicationInfo?.let { info -> ApplicationInfoWrapper(info).loadLabel(packages) } }
+            .mapNotNull { it.applicationInfo?.let { info -> ApplicationInfoWrapper(info, packages) } }
             .sortedBy { it.label }
     }
 

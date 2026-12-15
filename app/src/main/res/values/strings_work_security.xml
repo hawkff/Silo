@@ -27,7 +27,7 @@
     <string name="always_on_vpn_confirm_title">Use %s for always-on VPN?</string>
     <string name="always_on_vpn_confirm_text">App ID: %s\n\nAndroid starts this VPN for Work without asking you to confirm it. Which traffic it carries depends on the VPN’s own settings; with Block connections without VPN, work apps can’t connect around it.</string>
     <string name="always_on_vpn_confirm">Turn on</string>
-    <string name="always_on_vpn_note">Lists the VPN apps in Work that support always-on, aren’t frozen and that Silo can see; Android hides most apps without a screen to open from Silo. If yours is missing, use Android’s VPN settings.</string>
+    <string name="always_on_vpn_note">Only unfrozen VPN apps in Work that support always-on appear here. If yours is missing, use Android’s VPN settings.</string>
     <string name="always_on_vpn_settings">Open Android’s VPN settings</string>
 
     <string name="work_security_lock_and_certificates">Lock and certificates</string>
@@ -47,7 +47,7 @@
     <string name="permission_policy_auto_deny">Deny automatically</string>
     <string name="permission_policy_summary">Permissions an app already has stay. To change them, open the app’s menu on the Work tab and choose Permissions.</string>
     <string name="permission_watcher">Permission watcher</string>
-    <string name="permission_watcher_summary">Notify when a work app gains a runtime permission, with a Deny action. Android hides apps without a screen to open from Silo, so those aren’t watched.</string>
+    <string name="permission_watcher_summary">Get a notification when a work app gains a runtime permission. Tap Deny to revoke it.</string>
     <string name="permission_watcher_paused">On, but Android blocks Silo’s notifications in Work.</string>
     <string name="permission_watcher_needs_notifications">Silo couldn’t turn on the permission watcher in Work. Make sure notifications for the work copy of Silo are allowed in Android’s settings, then try again.</string>
     <string name="permission_watcher_channel">Permission watcher</string>

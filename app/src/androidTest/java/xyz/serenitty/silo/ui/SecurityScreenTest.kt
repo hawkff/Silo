@@ -153,7 +153,7 @@ class SecurityScreenTest {
         ApplicationInfoWrapper(ApplicationInfo().apply {
             this.packageName = packageName
             nonLocalizedLabel = label
-        }).loadLabel(context.packageManager)
+        }, context.packageManager)
 
     private fun vpnSummary(label: String, packageName: String) =
         context.getString(R.string.always_on_vpn_app_summary, label, packageName)

@@ -233,7 +233,7 @@ internal class BackupState(application: Application, private val workService: IS
         val packages = context.packageManager
         val clonable = result.missingWorkApps.mapNotNull {
             try {
-                ApplicationInfoWrapper(packages.getApplicationInfo(it.packageName, 0)).loadLabel(packages)
+                ApplicationInfoWrapper(packages.getApplicationInfo(it.packageName, 0), packages)
             } catch (e: PackageManager.NameNotFoundException) {
                 null
             }

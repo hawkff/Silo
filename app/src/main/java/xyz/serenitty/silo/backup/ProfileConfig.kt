@@ -3,7 +3,6 @@ package xyz.serenitty.silo.backup
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.Bundle
 import android.os.RemoteException
@@ -254,9 +253,8 @@ class ProfileConfig(private val context: Context, private val workService: IShel
     private fun autoFreezeList(): Set<String> =
         storage.getStringList(LocalStorageManager.PREF_AUTO_FREEZE_LIST_WORK_PROFILE).filterTo(LinkedHashSet()) { it.isNotEmpty() }
 
-    // With MATCH_UNINSTALLED_PACKAGES the work profile also lists apps installed only in other profiles.
     private fun AppListState.RefreshResult.installedPackages(): Set<String> = apps
-        .filter { it.info.flags and ApplicationInfo.FLAG_INSTALLED != 0 }.mapTo(LinkedHashSet()) { it.packageName }
+        .filter { it.isInstalled }.mapTo(LinkedHashSet()) { it.packageName }
 
     private fun refreezeEnabled(packageName: String) = isRefreezeOn(workService.getRefreezeNotificationSetting(packageName))
 
