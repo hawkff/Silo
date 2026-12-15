@@ -129,11 +129,17 @@ object PermissionWatcher {
 
     private fun compare(context: Context): Unit = synchronized(this) {
         if (!isEnabled() || !Utility.isWorkProfileOwner(context)) return@synchronized
-        val current = currentGrants(context)
         val previous = snapshot(context).all.mapValues { (_, value) -> (value as? Set<*>)?.filterIsInstance<String>()?.toSet().orEmpty() }
-        // Older snapshots on Android 11+ couldn't see every package. Baseline only unknown installations once.
         val expanded = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && ALL_PACKAGES_SNAPSHOT !in previous
-        val gained = newGrants(previous, current, expanded)
+        val systemApps = if (expanded) HashSet<String>() else null
+        val current = currentGrants(context, systemApps)
+        val gained = if (systemApps == null) newGrants(previous, current) else {
+            // The old manifest queried MAIN, including activities outside the launcher.
+            val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
+            val mainApps = context.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN), flags)
+                .mapTo(HashSet()) { it.activityInfo.packageName }
+            newGrants(previous, current, migrationBaseline(previous.keys, systemApps, mainApps))
+        }
         val undelivered = when {
             gained.isEmpty() -> gained
             !canNotify(context) -> gained
@@ -154,11 +160,15 @@ object PermissionWatcher {
             .filterValues { it.isNotEmpty() }
     }
 
+    // A missing key can also mean the only alert is pending. Skip only untracked, headless system packages once.
+    internal fun migrationBaseline(previous: Set<String>, systemApps: Set<String>, mainApps: Set<String>): Set<String> =
+        systemApps - mainApps - previous.mapTo(HashSet()) { it.substringBefore('@') }
+
     /** The permissions in [current] that [previous] did not hold, as snapshot key and permission pairs. */
     internal fun newGrants(
-        previous: Map<String, Set<String>>, current: Map<String, Set<String>>, visibilityExpanded: Boolean = false,
+        previous: Map<String, Set<String>>, current: Map<String, Set<String>>, baseline: Set<String> = emptySet(),
     ): List<Pair<String, String>> = current.flatMap { (install, granted) ->
-        if (visibilityExpanded && install !in previous) emptyList()
+        if (baseline.isNotEmpty() && install.substringBefore('@') in baseline) emptyList()
         else (granted - previous[install].orEmpty()).map { install to it }
     }
 
@@ -167,15 +177,17 @@ object PermissionWatcher {
     private fun installKey(packageName: String, firstInstallTime: Long) = "$packageName@$firstInstallTime"
 
     // The granted runtime permissions of every app installed in this profile, frozen apps included, by installation.
-    private fun currentGrants(context: Context): Map<String, Set<String>> {
+    private fun currentGrants(context: Context, systemApps: MutableSet<String>? = null): Map<String, Set<String>> {
         val packages = context.packageManager
         val isDangerous = WorkSecurity.dangerousPermissionCheck(packages)
         val grants = HashMap<String, Set<String>>()
         for (app in packages.getInstalledPackages(PackageManager.GET_PERMISSIONS or PackageManager.MATCH_UNINSTALLED_PACKAGES)) {
-            if (app.packageName == context.packageName
-                || (app.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_INSTALLED == 0) continue
+            val flags = app.applicationInfo?.flags ?: continue
+            if (app.packageName == context.packageName || flags and ApplicationInfo.FLAG_INSTALLED == 0) continue
             val granted = WorkSecurity.runtimePermissions(app, isDangerous).filterValues { it }.keys
-            if (granted.isNotEmpty()) grants[installKey(app.packageName, app.firstInstallTime)] = granted
+            if (granted.isEmpty()) continue
+            if (flags and ApplicationInfo.FLAG_SYSTEM != 0) systemApps?.add(app.packageName)
+            grants[installKey(app.packageName, app.firstInstallTime)] = granted
         }
         return grants
     }
