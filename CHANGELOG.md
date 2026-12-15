@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.2
+
+- Automatic backups now scan the folder in one query and skip opening old
+  files when all backups fit within the limit you set.
+- Silo keeps old backups if the storage provider returns an incomplete list,
+  lists the same file twice or shows a newer backup during cleanup.
+- Silo checks each file name again before deletion and keeps backups you
+  renamed during cleanup.
+
 ## 0.0.1
 
 First release. Silo adds these features to what Shelter does:

@@ -23,6 +23,7 @@ import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.TimeZone
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class AutomaticBackupWriterTest {
     // Names use local time; most tests run in UTC.
@@ -169,6 +170,49 @@ class AutomaticBackupWriterTest {
         old.forEach { folder.add(it, oldBackup) }
         writer().backUp(folder, password(), versionsToKeep = 3)
         assertEquals((others + old.sortedDescending().take(2) + newName).sorted(), folder.names())
+    }
+
+    @Test
+    fun skipsOpeningOlderFilesWhenAllVersionsFit() = runTest {
+        val folder = FakeFolder()
+        val old = folder.add("silo-backup-20200101-000000.json", oldBackup)
+        folder.add("notes.txt")
+        val reads = mutableListOf<String>()
+        folder.beforeRead = { entry, _ -> reads += entry.name }
+        assertEquals(AutomaticBackupResult.Success(now, newName), writer().backUp(folder, password(), versionsToKeep = 2))
+        assertEquals(listOf(newName), reads)
+        assertSame(oldBackup, folder.bytes(old.name))
+    }
+
+    @Test
+    fun duplicateListingCannotDeleteARetainedVersion() = runTest {
+        val folder = FakeFolder()
+        val old = folder.add("silo-backup-20200101-000000.json", oldBackup)
+        folder.entries += old
+        val result = writer().backUp(folder, password(), versionsToKeep = 2) as AutomaticBackupResult.Success
+        assertTrue(result.pruneNote != null)
+        assertTrue(folder.mutations.none { it.startsWith("delete") })
+    }
+
+    @Test
+    fun aNewerBackupAppearingDuringPublicationIsNotDeleted() = runTest {
+        val folder = FakeFolder()
+        val newer = "silo-backup-20261202-101113.json"
+        folder.beforeRename = { folder.add(newer, oldBackup) }
+        val result = writer().backUp(folder, password(), versionsToKeep = 1) as AutomaticBackupResult.Success
+        assertTrue(result.pruneNote != null)
+        assertEquals(listOf(newName, newer), folder.names())
+    }
+
+    @Test
+    fun keepsAnOldBackupRenamedDuringPruning() = runTest {
+        val folder = FakeFolder()
+        val oldName = "silo-backup-20200101-000000.json"
+        val old = folder.add(oldName, oldBackup)
+        folder.beforeRead = { entry, _ -> if (entry === old) entry.name = "archive.json" }
+        val result = writer().backUp(folder, password(), versionsToKeep = 1) as AutomaticBackupResult.Success
+        assertEquals(listOf(oldName), result.failedDeletions)
+        assertEquals(listOf("archive.json", newName), folder.names())
     }
 
     @Test
@@ -538,7 +582,7 @@ class AutomaticBackupWriterTest {
             body(AutomaticBackupWriter(ConfigSource { payload }, executor.asCoroutineDispatcher()) { now }, scope)
         } finally {
             scope.cancel()
-            executor.shutdown()
+            executor.shutdownNow()
         }
     }
 
@@ -577,7 +621,7 @@ class AutomaticBackupWriterTest {
             }
         }
         val job = scope.launch { writer.backUp(folder, password(), versionsToKeep = 1) }
-        entered.await()
+        assertTrue("Expected a prefix read", entered.await(30, TimeUnit.SECONDS))
         job.cancel()
         release.countDown()
         job.join()
@@ -620,8 +664,8 @@ class AutomaticBackupWriterTest {
                 release.await()
             }
         }
-        val job = scope.launch { writer.backUp(folder, password()) }
-        entered.await()
+        val job = scope.launch { writer.backUp(folder, password(), versionsToKeep = 1) }
+        assertTrue("Expected a prefix read", entered.await(30, TimeUnit.SECONDS))
         job.cancel()
         release.countDown()
         job.join()

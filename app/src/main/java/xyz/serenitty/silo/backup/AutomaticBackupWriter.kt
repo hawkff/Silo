@@ -152,7 +152,7 @@ class AutomaticBackupWriter(
         val leftovers = mutableListOf<String>()
         val result = try {
             val bytes = BackupCodec.encodeEncrypted(source.export(), password)
-            name = nextName(folder, time)
+            name = nextName(folder, name)
             val published = publish(folder, name, bytes, leftovers)
             val failedDeletions = mutableListOf<String>()
             // The backup is published and verified; a pruning problem must not turn it into a failure.
@@ -186,13 +186,12 @@ class AutomaticBackupWriter(
     }
 
     /**
-     * The name for a backup at [time], or the name one second after the newest backup name in the folder when the
+     * The proposed [name], or the name one second after the newest backup name in the folder when the
      * clock fell back or the time zone changed. Names only move forward, so retention keeps the newest backups and
      * no listed file is ever overwritten; there is no retry limit because no candidate can collide.
      */
-    private fun nextName(folder: BackupFolder, time: Long): String {
-        val name = fileName(time)
-        val newest = folder.listFiles().map { it.name }.filter { backupTime(it) != null }.maxOrNull()
+    private fun nextName(folder: BackupFolder, name: String): String {
+        val newest = folder.listFiles().asSequence().map { it.name }.filter { backupTime(it) != null }.maxOrNull()
         if (newest == null || name > newest) return name
         val next = labelName(backupTime(newest)!! + 1000)
         // The year after 9999 has five digits and is not a backup name.
@@ -247,16 +246,24 @@ class AutomaticBackupWriter(
         if (listedNames != listOf(name)) {
             return "Backup $name is listed as $listedNames; old backups were kept"
         }
-        val backups = mutableListOf<BackupDocument>()
-        for (document in listing) {
-            if (document.id == published.id || backupTime(document.name) == null) continue
+        val ids = HashSet<String>()
+        val candidates = listing.filter { document ->
+            // Counting one document twice could put it in both the keep and delete sets.
+            if (!ids.add(document.id)) return "Duplicate document in the folder; old backups were kept"
+            document.id != published.id && backupTime(document.name) != null
+        }
+        if (candidates.size < versionsToKeep) return null
+        if (candidates.any { it.name >= name }) return "Another backup appeared; old backups were kept"
+        val backups = candidates.filter { document ->
             currentCoroutineContext().ensureActive()
-            if (isSiloBackup(folder, document)) backups += document
+            isSiloBackup(folder, document)
         }
         val oldestFirst = backups.sortedByDescending { it.name }.drop(versionsToKeep - 1).asReversed()
         for (document in oldestFirst) {
             currentCoroutineContext().ensureActive()
-            if (!attempt { folder.delete(document) }) failed += document.name
+            val unchanged = attempt { folder.nameOf(document) == document.name }
+            currentCoroutineContext().ensureActive()
+            if (!unchanged || !attempt { folder.delete(document) }) failed += document.name
         }
         return null
     }

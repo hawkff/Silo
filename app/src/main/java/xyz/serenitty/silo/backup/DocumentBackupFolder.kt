@@ -1,7 +1,10 @@
 package xyz.serenitty.silo.backup
 
 import android.content.Context
+import android.database.Cursor
 import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document as Columns
 import androidx.documentfile.provider.DocumentFile
 import java.io.IOException
 
@@ -24,7 +27,33 @@ class DocumentBackupFolder(context: Context, treeUri: Uri) : BackupFolder {
     // fromTreeUri accepts a document URI inside the tree and opens that document.
     private fun open(document: BackupDocument) = DocumentFile.fromTreeUri(context, document.uri)
 
-    override fun listFiles(): List<BackupDocument> = dir.listFiles().filter { it.isFile }.map(::handle)
+    override fun listFiles(): List<BackupDocument> {
+        // DocumentFile.isFile and .name would each query the provider again for every child.
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(dir.uri, DocumentsContract.getDocumentId(dir.uri))
+        val columns = arrayOf(Columns.COLUMN_DOCUMENT_ID, Columns.COLUMN_DISPLAY_NAME, Columns.COLUMN_MIME_TYPE)
+        return resolver.query(children, columns, null, null, null)?.use(::readFiles)
+            ?: throw IOException("Cannot list the backup folder")
+    }
+
+    internal fun readFiles(cursor: Cursor): List<BackupDocument> = buildList {
+        val extras = cursor.extras
+        if (extras.getBoolean(DocumentsContract.EXTRA_LOADING) || extras.containsKey(DocumentsContract.EXTRA_ERROR)) {
+            throw IOException("Incomplete backup folder listing")
+        }
+        val id = cursor.getColumnIndexOrThrow(Columns.COLUMN_DOCUMENT_ID)
+        val name = cursor.getColumnIndexOrThrow(Columns.COLUMN_DISPLAY_NAME)
+        val type = cursor.getColumnIndexOrThrow(Columns.COLUMN_MIME_TYPE)
+        while (cursor.moveToNext()) {
+            val mimeType = cursor.getString(type)
+            if (mimeType == Columns.MIME_TYPE_DIR) continue
+            val documentId = cursor.getString(id)
+            val displayName = cursor.getString(name)
+            if (mimeType.isNullOrEmpty() || documentId.isNullOrEmpty() || displayName.isNullOrEmpty()) {
+                throw IOException("Incomplete document metadata")
+            }
+            add(Document(DocumentsContract.buildDocumentUriUsingTree(dir.uri, documentId), displayName))
+        }
+    }
 
     override fun create(name: String, mimeType: String, bytes: ByteArray): BackupDocument {
         val file = dir.createFile(mimeType, name) ?: throw IOException("Cannot create $name")
@@ -47,7 +76,7 @@ class DocumentBackupFolder(context: Context, treeUri: Uri) : BackupFolder {
     override fun rename(document: BackupDocument, name: String): BackupDocument? =
         open(document)?.takeIf { it.renameTo(name) }?.let(::handle)
 
-    override fun nameOf(document: BackupDocument): String? = open(document)?.takeIf { it.exists() }?.name
+    override fun nameOf(document: BackupDocument): String? = open(document)?.name
 
     override fun read(document: BackupDocument, maxBytes: Int): ByteArray =
         resolver.openInputStream(document.uri)?.use { it.readAtMost(maxBytes) }
