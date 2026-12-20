@@ -318,10 +318,14 @@ fun SecurityScreen(workService: IShelterService, onBack: () -> Unit, onDisconnec
             if (state.readOnce && !state.available) item { Note(stringResource(R.string.work_security_unavailable)) }
             item { SectionHeader(R.string.work_security_restrictions) }
             item {
-                SwitchRow(R.string.strict_isolation,
-                    if (state.isolation == IShelterService.ISOLATION_INCOMPLETE) R.string.strict_isolation_incomplete
-                    else R.string.strict_isolation_summary,
-                    state.isolation == IShelterService.ISOLATION_ON, enabled = state.enabled) {
+                val unrestricted = state.isolation == IShelterService.ISOLATION_OFF && state.calendarApps == null
+                val summary = when {
+                    unrestricted -> R.string.strict_isolation_calendar
+                    state.isolation == IShelterService.ISOLATION_INCOMPLETE -> R.string.strict_isolation_incomplete
+                    else -> R.string.strict_isolation_summary
+                }
+                SwitchRow(R.string.strict_isolation, summary, state.isolation == IShelterService.ISOLATION_ON,
+                    enabled = state.enabled && !unrestricted) {
                     state.isolationRequest = it
                 }
             }

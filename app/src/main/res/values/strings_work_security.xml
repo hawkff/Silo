@@ -6,6 +6,7 @@
     <string name="work_security_restrictions">Restrictions</string>
     <string name="strict_isolation">Strict isolation</string>
     <string name="strict_isolation_summary">Limit sharing between Work and Personal, block work screenshots and deny new permission requests.</string>
+    <string name="strict_isolation_calendar">Every personal app has work calendar access. To use strict isolation, first revoke that access under Work calendar in Personal.</string>
     <string name="strict_isolation_locked">Strict isolation controls these sharing settings. To change them, turn it off in Work profile security.</string>
     <string name="strict_isolation_incomplete">Silo couldn’t confirm all restrictions. Tap to retry or restore your previous settings.</string>
     <string name="strict_isolation_enable">Turn on strict isolation?</string>
@@ -16,6 +17,7 @@
     <string name="strict_isolation_restore">Restore settings</string>
     <string name="metered_data_block">Block metered data</string>
     <string name="metered_data_summary">Block this work app on networks Android marks as metered, usually mobile data and some Wi-Fi. Unmetered Wi-Fi still works.</string>
+    <string name="metered_data_frozen">Unfreeze the affected work apps first. Android can drop metered data restrictions for frozen apps when this list changes.</string>
     <string name="metered_data_unavailable">Android didn’t report the metered data policy for this app.</string>
     <string name="work_security_screen_capture">Block screenshots</string>
     <string name="work_security_screen_capture_summary">Work apps can’t be captured in screenshots or screen recordings.</string>

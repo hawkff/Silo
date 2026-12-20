@@ -73,6 +73,7 @@ fun AppPermissionsScreen(workService: IShelterService?, packageName: String, app
     // Null until loaded, and when the work profile can't answer.
     var permissions by remember(workService, packageName) { mutableStateOf<List<AppPermission>?>(null) }
     var meteredBlocked by remember(workService, packageName) { mutableStateOf<Boolean?>(null) }
+    var meteredFrozen by remember(workService, packageName) { mutableStateOf(false) }
     var unavailable by remember(workService, packageName) { mutableStateOf(workService == null) }
     var busy by remember(workService, packageName) { mutableStateOf(false) }
     // Loads and changes run one at a time, so a change's readback is never replaced by an older load.
@@ -90,6 +91,7 @@ fun AppPermissionsScreen(workService: IShelterService?, packageName: String, app
         permissions = bundle?.let(::appPermissions)
         meteredBlocked = bundle?.takeIf { it.containsKey(WorkSecurity.KEY_METERED_BLOCKED) }
             ?.getBoolean(WorkSecurity.KEY_METERED_BLOCKED)
+        meteredFrozen = bundle?.getBoolean(WorkSecurity.KEY_METERED_FROZEN) == true
         unavailable = permissions == null
     }
     fun change(apply: (IShelterService) -> Boolean) {
@@ -148,7 +150,9 @@ fun AppPermissionsScreen(workService: IShelterService?, packageName: String, app
                 item {
                     val blocked = meteredBlocked
                     if (blocked == null) Note(stringResource(R.string.metered_data_unavailable))
-                    else SwitchRow(R.string.metered_data_block, R.string.metered_data_summary, blocked, !busy) { value ->
+                    else SwitchRow(R.string.metered_data_block,
+                        if (meteredFrozen) R.string.metered_data_frozen else R.string.metered_data_summary,
+                        blocked, enabled = !busy && !meteredFrozen) { value ->
                         change { it.setMeteredDataBlocked(packageName, value) }
                     }
                 }

@@ -204,7 +204,7 @@ object Utility {
     }
 
     internal fun setCrossProfilePickingEnabled(context: Context, enabled: Boolean): Int = synchronized(policyLock) {
-        if (StrictIsolation.active) return@synchronized getCrossProfilePickingState(context)
+        if (StrictIsolation.active) return@synchronized IShelterService.CROSS_PROFILE_PICKING_UNKNOWN
         val previous = crossProfilePickingOptIn()
         if (enabled == previous || (enabled && isShareIntoWorkRestricted(context))) {
             return@synchronized getCrossProfilePickingState(context)

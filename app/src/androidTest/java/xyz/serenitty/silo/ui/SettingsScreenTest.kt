@@ -47,10 +47,11 @@ class SettingsScreenTest {
     fun aboutIncludesAManualReleaseLink() {
         val work = workReporting(false, settings.crossProfileFileChooserSentRevision)
         compose.setContent { SiloTheme { SettingsScreen(work, onBack = {}, onDisconnected = {}, onOpenBackups = {}, onOpenSecurity = {}) } }
-        val title = context.getString(R.string.settings_latest_release)
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText(title))
-        compose.onNodeWithText(context.getString(R.string.settings_version)).assertExists()
-        compose.onNodeWithText(title).assertExists()
+        for (row in listOf(R.string.settings_version, R.string.settings_latest_release)) {
+            val title = context.getString(row)
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText(title))
+            compose.onNodeWithText(title).assertExists()
+        }
     }
 
     @Test

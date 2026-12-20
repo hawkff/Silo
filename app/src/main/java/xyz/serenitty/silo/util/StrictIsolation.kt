@@ -87,7 +87,8 @@ internal object StrictIsolation {
                 manager.getPermissionPolicy(admin),
                 manager.getCrossProfileWidgetProviders(admin).toSet(),
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) manager.getCrossProfilePackages(admin) else emptySet(),
-                WorkSecurity.calendarPackages(context)?.toSet() ?: emptySet(),
+                // Null grants every app access. Only the owner can explicitly revoke that policy.
+                checkNotNull(WorkSecurity.calendarPackages(context)) { "Unrestricted work calendar" }.toSet(),
             )
         }
 
@@ -138,7 +139,6 @@ internal object StrictIsolation {
         fun confirmed(policy: Policy, isolated: Boolean): Boolean = current() == policy &&
             manager.getCrossProfileContactsSearchDisabled(admin) ==
                 (isolated || storage.getBoolean(LocalStorageManager.PREF_BLOCK_CONTACTS_SEARCHING)) &&
-            (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || manager.getCrossProfileCalendarPackages(admin) != null) &&
             (!isolated || !Utility.isLinkActivityEnabled(context))
     }
 }

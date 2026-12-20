@@ -356,12 +356,15 @@ class SecurityScreenTest {
     fun calendarAccessForEveryAppCanOnlyBeRevoked() {
         val work = FakeWork(0).apply { calendar = null }
         compose.setContent { SiloTheme { SecurityScreen(work, onBack = {}, onDisconnected = {}) } }
+        waitFor(hasText(text(R.string.strict_isolation_calendar)) and isNotEnabled())
         scrollTo(R.string.work_calendar_note)
         waitFor(hasText(text(R.string.work_calendar_every_app)))
         compose.onNodeWithText(text(R.string.work_calendar_add)).assertIsNotEnabled()
         compose.onNodeWithText(text(R.string.work_calendar_revoke)).performClick()
         waitFor(hasText(text(R.string.work_calendar_none)))
         assertEquals(emptyList<String>(), work.calendar)
+        scrollTo(R.string.strict_isolation)
+        waitFor(off(R.string.strict_isolation))
     }
 
     @Test
