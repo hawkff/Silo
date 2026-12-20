@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.0.4
+
+- Strict isolation starts off. Turn it on in Work profile security to pause
+  sharing between profiles, block work screenshots and copying out of Work,
+  and deny new runtime permission requests. Turn it off to restore your
+  previous settings. You may need to add widgets again or reconnect apps.
+- On Android 9 and later, open a work app's Permissions screen to block
+  metered data without root or a VPN. Unmetered Wi-Fi still works.
+- Settings › About › Check latest release opens GitHub in your browser.
+  Silo still has no internet permission.
+- Cross-profile services accept calls only from Silo in the same profile or
+  its paired profile. Silo rejects web addresses with a username or password
+  before sharing them. APK transfers require the original read-only link.
+- Silo blocks screenshots of backup password dialogs, clears temporary
+  import data and rejects backups with conflicting encryption settings.
+- The permission watcher skips unchanged writes and retries failed saves.
+
+## 0.0.3
+
+- On Android 11 and later, Show all apps includes system services without
+  launcher icons. Search by name or package ID in either profile. In Work,
+  you can freeze and unfreeze these services where Android allows it.
+- Each tab shows only apps installed in that profile. Silo makes fewer calls
+  to Android to load the default list and sends less data between profiles.
+- Silo requests `QUERY_ALL_PACKAGES` to find these services. It still has no
+  internet permission.
+- On the first scan after updating, the permission watcher skips alerts for
+  existing grants on previously untracked system packages without a MAIN
+  activity. It keeps pending alerts for user-installed apps.
+
 ## 0.0.2
 
 - Automatic backups now scan the folder in one query and skip opening old

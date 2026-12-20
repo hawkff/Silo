@@ -23,11 +23,14 @@ Silo is a fork of [Shelter](https://gitea.angry.im/PeterCxy/Shelter).
 ## Contents
 
 - [Setup](#setup)
+- [Updates](#updates)
 - [Features](#features)
 - [Apps in both profiles](#apps-in-both-profiles)
 - [Freezing](#freezing)
 - [Sharing between profiles](#sharing-between-profiles)
 - [Work profile security](#work-profile-security)
+  - [Strict isolation](#strict-isolation)
+- [Block metered data](#block-metered-data)
 - [VPN](#vpn)
 - [Backups](#backups)
 - [Device owner mode](#device-owner-mode)
@@ -42,11 +45,20 @@ control similar to a device admin. Outside it, Silo has no such control. Silo
 asks for permissions outside the work profile when you turn on a feature that
 needs them.
 
+## Updates
+
+In Settings, scroll to About and tap **Check latest release** under Version.
+Your browser opens the [latest release][latest] on GitHub so you can compare
+it with the installed version. Silo has no internet permission and doesn't
+check for updates in the background. Use Obtainium for automatic checks.
+
+[latest]: https://github.com/hawkff/Silo/releases/latest
+
 ## Features
 
 The table compares Silo with
-[Shelter](https://gitea.angry.im/PeterCxy/Shelter) and
-[Insular](https://gitlab.com/secure-system/Insular).
+[Shelter 1.9.1](https://gitea.angry.im/PeterCxy/Shelter) and
+[Insular 6.4.2](https://gitlab.com/secure-system/Insular).
 
 | Feature | Silo | Shelter | Insular |
 | --- | :-: | :-: | :-: |
@@ -60,10 +72,12 @@ The table compares Silo with
 | Work widgets and cross-profile interaction per app | ✅ | ✅ | ✅ |
 | Cross-profile files | ✅ File Shuttle and picker, both opt-in | ✅ File Shuttle | ✅ Android's file picker |
 | Block personal search of work contacts | ✅ | ✅ | ❌ |
+| [Strict isolation](#strict-isolation) with settings restore | ✅ | ❌ | ❌ |
 | Block screenshots, copying out and unknown sources in Work | ✅ | ❌ | ❌ |
 | Block debugging | ✅ | ❌ | ✅ |
 | Default permission policy for work apps | ✅ | ❌ | ❌ |
 | Permission watcher | ✅ | ❌ | Partial, camera, microphone, SMS and location on refreeze |
+| [Block metered data](#block-metered-data) per app | ✅ Android 9+ | ❌ | ❌ |
 | Always-on VPN with lockdown for Work | ✅ | ❌ | ❌ |
 | Web links across profiles | ✅ Both ways, opt-in, confirmed | Partial, Work to Personal, no switch | Partial, Work to Personal, no switch |
 | Work calendar allowlist | ✅ | ❌ | ❌ All personal apps allowed |
@@ -77,8 +91,10 @@ The table compares Silo with
 
 ## Apps in both profiles
 
-The Personal and Work tabs list the apps in each profile. Tap an app to open
-its actions.
+The Personal and Work tabs list the apps installed in each profile. Turn on
+**Show all apps** to include system services without launcher icons. Search
+by name or package ID, then tap an app to open its actions. On Android 11
+and later, Silo uses `QUERY_ALL_PACKAGES` to find these services.
 
 - Clone an app to the other profile. Cloning installs the same package and
   doesn't copy the app's data.
@@ -150,6 +166,45 @@ state Android reports and tells you when Android didn't apply the change.
   automatically. The permission watcher posts a notification with a Deny
   button when a work app gains a runtime permission.
 
+### Strict isolation
+
+Strict isolation starts off. To turn it on, open Settings › Work profile
+security › Strict isolation. Review the changes and tap **Turn on**.
+
+- Silo pauses cross-profile file sharing, web links, widgets and connected
+  apps. Personal apps can't search work contacts or read work calendar events.
+- Android blocks screenshots and screen recordings of work apps and stops
+  you from copying text out of Work. It denies new runtime permission
+  requests. Apps keep the permissions they already have.
+- Silo locks the affected controls until you turn strict isolation off. Your
+  VPN and metered data settings stay as they were.
+
+Apps in Work can still communicate with each other. Android may offer its own
+sharing options. Turning on strict isolation doesn't revoke access to files
+you've already shared.
+
+If every personal app has access to the work calendar, revoke that access
+under **Work calendar in Personal** before you turn on strict isolation.
+
+To turn it off, tap **Strict isolation** again and choose **Restore settings**.
+Silo restores the previous settings and checks app signatures before it
+restores access. You may need to add widgets again or reconnect apps.
+
+## Block metered data
+
+On Android 9 and later, open Work, tap an app, choose Permissions and turn on
+**Block metered data**. This affects the work copy of that app. It needs no
+root access, VPN or extra permissions.
+
+Android decides which networks count as metered. The block usually covers
+mobile data and any Wi-Fi network you mark as metered. **Unmetered Wi-Fi
+still works.** Some phones offer separate Wi-Fi controls in Android's app
+settings.
+
+If the switch is unavailable because a work app is frozen, unfreeze the
+affected app first. Android can drop a frozen app's data restriction when
+you change another app's rule.
+
 ## VPN
 
 Silo's work profile is a separate Android profile, and Android gives each
@@ -165,7 +220,6 @@ How it works:
 - Personal's "Block connections without VPN" switch doesn't stop work apps
   either.
 - Silo itself has no internet permission and makes no network connections.
-  Only the apps inside the work profile use the network.
 
 To send work apps through a VPN:
 
@@ -212,11 +266,12 @@ after you change a setting. They need a password and keep the number of
 versions you choose. Silo stores the password encrypted with a key that stays
 on the device. Silo can't recover a lost password.
 
-Import shows what the backup contains and what it changes before anything
-happens. A backup that widens sharing between profiles lists each item with a
-checkbox, and Silo applies the items you check. Silo offers to clone missing
-work apps and doesn't install or remove apps without asking. Android's own app
-backup stays off for Silo.
+Silo blocks screenshots of backup password dialogs. Before you import a
+backup, Silo shows what it contains and what would change. You choose which
+settings can expand sharing between profiles. Strict isolation keeps its
+sharing restrictions in place during import. Silo offers to clone missing
+work apps and doesn't install or remove apps without asking. Android's own
+app backup stays off for Silo.
 
 ## Device owner mode
 
