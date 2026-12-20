@@ -26,7 +26,7 @@ class CrossProfileLinkActivity : AppCompatActivity() {
         applyAppearance()
         super.onCreate(savedInstanceState)
         val link = Utility.webLink(intent.dataString)
-        if (link == null || !AuthenticationUtility.hasProvisioningKey()) {
+        if (link == null || !AuthenticationUtility.hasProvisioningKey() || !Utility.isLinkActivityEnabled(this)) {
             finish()
             return
         }
@@ -50,6 +50,10 @@ class CrossProfileLinkActivity : AppCompatActivity() {
     }
 
     private fun open(link: Uri, toWork: Boolean) {
+        if (!Utility.isLinkActivityEnabled(this)) {
+            finish()
+            return
+        }
         val request = Intent(if (toWork) DummyActivity.OPEN_LINK_IN_WORK else DummyActivity.OPEN_LINK_IN_PERSONAL)
             .putExtra(DummyActivity.EXTRA_SEALED_LINK, AuthenticationUtility.sealLink(link.toString()))
         try {

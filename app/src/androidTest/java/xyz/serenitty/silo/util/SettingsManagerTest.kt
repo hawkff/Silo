@@ -98,6 +98,44 @@ class SettingsManagerTest {
     }
 
     @Test
+    fun isolationSurvivesRestartAndDoesNotReplaceSharingPreferences() {
+        val settings = SettingsManager.getInstance()
+        val storage = LocalStorageManager.getInstance()
+        assertTrue(settings.applySynchronizedPreference(fileShuttleUpdate(true, 1)))
+        storage.isolationSnapshot = "saved"
+        assertFalse(settings.crossProfileFileChooserEnabled)
+        assertTrue(settings.blockContactsSearchingEnabled)
+        assertFalse(settings.applySynchronizedPreference(fileShuttleUpdate(false, 2)))
+
+        LocalStorageManager.initialize(testContext)
+        SettingsManager.initialize(testContext)
+        val restarted = SettingsManager.getInstance()
+        assertTrue(restarted.isolated)
+        val restored = LocalStorageManager.getInstance()
+        failPreferenceWrites = true
+        try {
+            restored.isolationSnapshot = null
+            fail("A failed restore discarded the saved settings")
+        } catch (_: IllegalStateException) {
+            assertTrue(restarted.isolated)
+        }
+        failPreferenceWrites = false
+        restored.isolationSnapshot = null
+        assertTrue(restarted.crossProfileFileChooserEnabled)
+        assertFalse(restarted.blockContactsSearchingEnabled)
+    }
+
+    @Test
+    fun personalIsolationDoesNotCarryOverToAReplacementWorkProfile() {
+        val storage = LocalStorageManager.getInstance()
+        storage.setLong(LocalStorageManager.PREF_WORK_PROFILE_SERIAL, 10)
+        storage.setPersonalIsolation(true)
+        assertTrue(storage.isolated)
+        storage.setLong(LocalStorageManager.PREF_WORK_PROFILE_SERIAL, 11)
+        assertFalse(storage.isolated)
+    }
+
+    @Test
     fun sentRevisionsIncreasePerKey() {
         val storage = LocalStorageManager.getInstance()
         val first = storage.saveSentPreference(LocalStorageManager.PREF_CROSS_PROFILE_FILE_CHOOSER, true)

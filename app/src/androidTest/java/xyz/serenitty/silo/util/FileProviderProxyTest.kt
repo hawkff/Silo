@@ -59,6 +59,23 @@ class FileProviderProxyTest {
     }
 
     @Test
+    fun onlyTheExactReadOnlyForwardCanConsumeTheDescriptor() {
+        val uri = forward("readonly.apk", "apk")
+        try {
+            assertNull(FileProviderProxy.forwardProxy(uri.buildUpon().appendQueryParameter("extra", "1").build()))
+            assertNull(FileProviderProxy.forwardProxy(Uri.parse(uri.toString().removeSuffix(".apk"))))
+            try {
+                context.contentResolver.openFileDescriptor(uri, "rw")?.close()
+                fail("A write request consumed the forward")
+            } catch (_: FileNotFoundException) {
+            }
+            assertEquals("apk", read(uri))
+        } finally {
+            FileProviderProxy.releaseForward(context, uri)
+        }
+    }
+
+    @Test
     fun forwardsExpireAndUnknownTokensAreRefused() {
         val uri = forward("expiring.apk", "content")
         try {

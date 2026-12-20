@@ -19,7 +19,7 @@ class UriForwardProxy internal constructor(fd: ParcelFileDescriptor, val size: L
 
     /** Opens [uri] now; call off the main thread, since a provider may be slow. */
     constructor(context: Context, uri: Uri) : this(
-        context.contentResolver.openFileDescriptor(uri, "r") ?: throw FileNotFoundException("No descriptor for $uri"),
+        context.contentResolver.openFileDescriptor(uri, "r") ?: throw FileNotFoundException("The selected APK has no file descriptor"),
         declaredSize(context, uri))
 
     /** The descriptor, once; the caller owns it then. */

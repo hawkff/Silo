@@ -24,6 +24,7 @@ object WorkSecurity {
     const val KEY_LABELS = "labels"
     const val KEY_GRANT_STATES = "grantStates"
     const val KEY_GRANTED = "granted"
+    const val KEY_METERED_BLOCKED = "meteredBlocked"
 
     private val USER_RESTRICTIONS = mapOf(
         IShelterService.WORK_SECURITY_CROSS_PROFILE_COPY to UserManager.DISALLOW_CROSS_PROFILE_COPY_PASTE,
@@ -192,6 +193,13 @@ object WorkSecurity {
         // Apps built before runtime permissions keep the grant; Android enforces a denial through app ops instead.
         val legacy = (app.applicationInfo?.targetSdkVersion ?: 0) < Build.VERSION_CODES.M
         return Bundle().apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                try {
+                    putBoolean(KEY_METERED_BLOCKED, packageName in policy.getMeteredDataDisabledPackages(admin))
+                } catch (_: RuntimeException) {
+                    // A missing network policy must not hide runtime permissions.
+                }
+            }
             putStringArray(KEY_NAMES, permissions.keys.toTypedArray())
             putStringArray(KEY_LABELS, permissions.keys.map { permissionLabel(packages, it) }.toTypedArray())
             putIntArray(KEY_GRANT_STATES, grantStates.toIntArray())
@@ -199,6 +207,17 @@ object WorkSecurity {
                 granted && !(legacy && grantStates[i] == DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED)
             }.toBooleanArray())
         }
+    }
+
+    // Android replaces the whole list. Serialize changes and never discard another app's restriction.
+    @Synchronized
+    fun setMeteredDataBlocked(context: Context, packageName: String, blocked: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || installedApp(context, packageName) == null) return false
+        val policy = policy(context)
+        val admin = admin(context)
+        return updateMeteredPackages(packageName, blocked,
+            { policy.getMeteredDataDisabledPackages(admin) },
+            { policy.setMeteredDataDisabledPackages(admin, it) })
     }
 
     fun setAppPermissionGrantState(context: Context, packageName: String, permission: String, grantState: Int): Boolean {
@@ -263,6 +282,22 @@ object WorkSecurity {
         }
         return permissions
     }
+}
+
+internal fun updateMeteredPackages(
+    packageName: String,
+    blocked: Boolean,
+    read: () -> List<String>,
+    write: (List<String>) -> List<String>,
+): Boolean {
+    val previous = read().toSet()
+    if ((packageName in previous) == blocked) return true
+    val wanted = if (blocked) previous + packageName else previous - packageName
+    val refused = write(wanted.toList())
+    val actual = read().toSet()
+    if (actual == wanted && refused.isEmpty()) return true
+    if (actual != previous) write(previous.toList())
+    return false
 }
 
 /**

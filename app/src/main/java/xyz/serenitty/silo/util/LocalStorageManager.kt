@@ -82,7 +82,7 @@ class LocalStorageManager private constructor(context: Context) {
 
     // Commits [values] together. A failed commit has already changed the in-memory values, so the
     // previous ones are put back: nothing may read a value that is not on disk.
-    private fun commitAll(values: Map<String, Any>): Boolean {
+    private fun commitAll(values: Map<String, Any?>): Boolean {
         val current = prefs.all
         if (edit(values).commit()) return true
         edit(values.keys.associateWith { current[it] }).commit()
@@ -93,6 +93,7 @@ class LocalStorageManager private constructor(context: Context) {
         for ((key, value) in values) {
             when (value) {
                 null -> remove(key)
+                is String -> putString(key, value)
                 is Boolean -> putBoolean(key, value)
                 is Int -> putInt(key, value)
                 is Long -> putLong(key, value)
@@ -105,6 +106,21 @@ class LocalStorageManager private constructor(context: Context) {
     internal fun saveBoolean(pref: String, value: Boolean): Boolean = commitAll(mapOf(pref to value))
 
     internal fun saveLong(pref: String, value: Long): Boolean = commitAll(mapOf(pref to value))
+
+    // Only Work stores a snapshot. Personal mirrors the lock for this profile pair only.
+    internal var isolationSnapshot: String?
+        get() = getString(PREF_ISOLATION_SNAPSHOT)
+        set(value) { check(commitAll(mapOf(PREF_ISOLATION_SNAPSHOT to value))) }
+
+    internal val isolated: Boolean
+        get() = isolationSnapshot != null || (getLong(PREF_ISOLATED_WORK, -1) >= 0 &&
+            getLong(PREF_ISOLATED_WORK, -1) == getLong(PREF_WORK_PROFILE_SERIAL, -1))
+
+    internal fun setPersonalIsolation(enabled: Boolean) {
+        val serial = if (enabled) getLong(PREF_WORK_PROFILE_SERIAL, -1) else -1
+        check(!enabled || serial >= 0)
+        check(saveLong(PREF_ISOLATED_WORK, serial))
+    }
 
     internal fun saveParentProfileSerial(serial: Long): Boolean =
         serial >= 0 && (prefs.getLong(PREF_PARENT_PROFILE_SERIAL, -1) == serial
@@ -142,6 +158,8 @@ class LocalStorageManager private constructor(context: Context) {
         const val PREF_WORK_PROFILE_SERIAL = "work_profile_serial"
         // Saved in the work profile: the parent profile that pairs with it.
         const val PREF_PARENT_PROFILE_SERIAL = "parent_profile_serial"
+        private const val PREF_ISOLATION_SNAPSHOT = "isolation_snapshot"
+        private const val PREF_ISOLATED_WORK = "isolated_work"
         const val PREF_LAST_TAB_WORK = "last_tab_work"
         const val PREF_AUTO_FREEZE_LIST_WORK_PROFILE = "auto_freeze_list_work_profile"
         const val PREF_CROSS_PROFILE_FILE_CHOOSER = "cross_profile_file_chooser"

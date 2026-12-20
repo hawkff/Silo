@@ -42,6 +42,7 @@ import xyz.serenitty.silo.R
 import xyz.serenitty.silo.services.IShelterService
 import xyz.serenitty.silo.ui.theme.SiloTheme
 import xyz.serenitty.silo.util.ApplicationInfoWrapper
+import xyz.serenitty.silo.util.LocalStorageManager
 
 @RunWith(AndroidJUnit4::class)
 class SecurityScreenTest {
@@ -95,6 +96,15 @@ class SecurityScreenTest {
             watcher = if (enabled) IShelterService.PERMISSION_WATCHER_ON else IShelterService.PERMISSION_WATCHER_OFF
             return true
         }
+        var isolation = IShelterService.ISOLATION_OFF
+        override fun getIsolationState() = isolation
+        override fun setIsolationEnabled(enabled: Boolean): Boolean {
+            isolation = if (enabled) IShelterService.ISOLATION_ON else IShelterService.ISOLATION_OFF
+            restrictions = if (enabled) IShelterService.WORK_SECURITY_SCREEN_CAPTURE or
+                IShelterService.WORK_SECURITY_CROSS_PROFILE_COPY else 0
+            return true
+        }
+
         var links = 0
         var calendar: List<String>? = emptyList()
         override fun getCrossProfileLinks(): Int = links
@@ -121,6 +131,35 @@ class SecurityScreenTest {
     private fun on(id: Int) = hasText(text(id)) and isOn() and isEnabled()
 
     private fun off(id: Int) = hasText(text(id)) and isOff() and isEnabled()
+
+    @Test
+    fun isolationNeedsConfirmationAndLocksOnlyConflictingControlsUntilRestore() {
+        val storage = LocalStorageManager.getInstance()
+        val previous = storage.getLong(LocalStorageManager.PREF_WORK_PROFILE_SERIAL, -1)
+        storage.setLong(LocalStorageManager.PREF_WORK_PROFILE_SERIAL, 27)
+        val work = FakeWork(0)
+        try {
+            compose.setContent { SiloTheme { SecurityScreen(work, onBack = {}, onDisconnected = {}) } }
+            waitFor(off(R.string.strict_isolation))
+            compose.onNode(off(R.string.strict_isolation)).performClick()
+            compose.onNodeWithText(text(R.string.cancel)).performClick()
+            assertFalse(storage.isolated)
+            compose.onNode(off(R.string.strict_isolation)).performClick()
+            compose.onNodeWithText(text(R.string.strict_isolation_on)).performClick()
+            waitFor(on(R.string.strict_isolation))
+            assertTrue(storage.isolated)
+            compose.onNodeWithText(text(R.string.work_security_copy)).assertIsNotEnabled()
+            compose.onNode(off(R.string.work_security_debugging)).assertExists()
+            compose.onNode(on(R.string.strict_isolation)).performClick()
+            compose.onNodeWithText(text(R.string.strict_isolation_restore)).performClick()
+            waitFor(off(R.string.strict_isolation))
+            assertFalse(storage.isolated)
+            compose.onNode(off(R.string.work_security_copy)).assertExists()
+        } finally {
+            storage.setPersonalIsolation(false)
+            storage.setLong(LocalStorageManager.PREF_WORK_PROFILE_SERIAL, previous)
+        }
+    }
 
     @Test
     fun switchesShowWhatTheWorkProfileReportsAfterEachChange() {

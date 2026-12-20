@@ -149,7 +149,10 @@ object PermissionWatcher {
             }
         }
         // A grant that could not be reported stays out of the snapshot, so it is reported once Silo can notify.
-        saveSnapshot(context, withoutGrants(current, undelivered))
+        val next = withoutGrants(current, undelivered)
+        if (ALL_PACKAGES_SNAPSHOT !in previous || next != previous - ALL_PACKAGES_SNAPSHOT) {
+            saveSnapshot(context, next)
+        }
     }
 
     /** [current] without the listed package and permission pairs. */

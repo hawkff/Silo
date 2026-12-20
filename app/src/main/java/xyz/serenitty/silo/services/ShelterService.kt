@@ -24,6 +24,7 @@ import xyz.serenitty.silo.util.ApplicationInfoWrapper
 import xyz.serenitty.silo.util.FileProviderProxy
 import xyz.serenitty.silo.util.SettingsManager
 import xyz.serenitty.silo.util.UriForwardProxy
+import xyz.serenitty.silo.util.StrictIsolation
 import xyz.serenitty.silo.util.Utility
 import xyz.serenitty.silo.util.WorkSecurity
 import java.util.concurrent.ArrayBlockingQueue
@@ -214,14 +215,16 @@ class ShelterService : Service() {
 
         override fun getFileShuttleRevision(): Long = SettingsManager.getInstance().crossProfileFileChooserAppliedRevision
 
-        override fun setCrossProfileWidgetProviderEnabled(pkgName: String, enabled: Boolean): Boolean {
-            check(isProfileOwner) { "Cannot access cross-profile widget providers without being profile owner" }
-            return if (enabled) {
-                policyManager.addCrossProfileWidgetProvider(adminComponent, pkgName)
-            } else {
-                policyManager.removeCrossProfileWidgetProvider(adminComponent, pkgName)
+        override fun setCrossProfileWidgetProviderEnabled(pkgName: String, enabled: Boolean): Boolean =
+            synchronized(Utility.policyLock) {
+                workProfile()
+                if (StrictIsolation.active) return false
+                if (enabled) {
+                    policyManager.addCrossProfileWidgetProvider(adminComponent, pkgName)
+                } else {
+                    policyManager.removeCrossProfileWidgetProvider(adminComponent, pkgName)
+                }
             }
-        }
 
         override fun setStartActivityProxy(proxy: IStartActivityProxy?) {
             // Store first: the client may use this service as soon as it sees the confirmation.
@@ -230,8 +233,9 @@ class ShelterService : Service() {
             proxy?.confirmEndpoint()
         }
 
-        override fun setCrossProfilePackages(packages: List<String>) {
-            check(isProfileOwner) { "Cannot access cross-profile packages without being profile owner" }
+        override fun setCrossProfilePackages(packages: List<String>) = synchronized(Utility.policyLock) {
+            workProfile()
+            check(!StrictIsolation.active) { "Strict isolation is on" }
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
                 throw IllegalStateException("Cross-profile packages support is only available on Android 11 and later")
             }
@@ -262,13 +266,25 @@ class ShelterService : Service() {
         override fun getWorkSecurityRestrictions(): Int = WorkSecurity.restrictions(workProfile())
 
         override fun setWorkSecurityRestriction(restriction: Int, blocked: Boolean): Boolean =
-            WorkSecurity.setRestriction(workProfile(), restriction, blocked)
+            synchronized(Utility.policyLock) {
+                if (StrictIsolation.active && StrictIsolation.controls(restriction)) return false
+                WorkSecurity.setRestriction(workProfile(), restriction, blocked)
+            }
 
         override fun getWorkLockState(): Int = WorkSecurity.lockState(workProfile())
 
         override fun getPermissionPolicy(): Int = WorkSecurity.permissionPolicy(workProfile())
 
-        override fun setPermissionPolicy(policy: Int): Boolean = WorkSecurity.setPermissionPolicy(workProfile(), policy)
+        override fun setPermissionPolicy(policy: Int): Boolean = synchronized(Utility.policyLock) {
+            !StrictIsolation.active && WorkSecurity.setPermissionPolicy(workProfile(), policy)
+        }
+
+        override fun getIsolationState(): Int = StrictIsolation.state(workProfile())
+
+        override fun setIsolationEnabled(enabled: Boolean): Boolean = StrictIsolation.change(workProfile(), enabled)
+
+        override fun setMeteredDataBlocked(packageName: String, blocked: Boolean): Boolean =
+            WorkSecurity.setMeteredDataBlocked(workProfile(), packageName, blocked)
 
         override fun getAppPermissions(packageName: String): Bundle? =
             WorkSecurity.appPermissions(workProfile(), packageName)
@@ -301,7 +317,9 @@ class ShelterService : Service() {
         override fun getCrossProfileCalendarPackages(): List<String>? = WorkSecurity.calendarPackages(workProfile())
 
         override fun setCrossProfileCalendarPackages(packages: List<String>): Boolean =
-            WorkSecurity.setCalendarPackages(workProfile(), packages)
+            synchronized(Utility.policyLock) {
+                !StrictIsolation.active && WorkSecurity.setCalendarPackages(workProfile(), packages)
+            }
     }
 
     // The work profile's own policies; Silo in a personal profile or as device owner has none of these.

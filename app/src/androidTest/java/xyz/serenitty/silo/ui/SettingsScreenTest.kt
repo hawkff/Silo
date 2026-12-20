@@ -44,6 +44,16 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun aboutIncludesAManualReleaseLink() {
+        val work = workReporting(false, settings.crossProfileFileChooserSentRevision)
+        compose.setContent { SiloTheme { SettingsScreen(work, onBack = {}, onDisconnected = {}, onOpenBackups = {}, onOpenSecurity = {}) } }
+        val title = context.getString(R.string.settings_latest_release)
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(title))
+        compose.onNodeWithText(context.getString(R.string.settings_version)).assertExists()
+        compose.onNodeWithText(title).assertExists()
+    }
+
+    @Test
     fun fileShuttleWaitsForTheWorkProfileToApplyTheLatestRequestThenReconcilesLocally() {
         settings.setCrossProfileFileChooserLocally(true)
         val sent = LocalStorageManager.getInstance().saveSentPreference(LocalStorageManager.PREF_CROSS_PROFILE_FILE_CHOOSER, true)

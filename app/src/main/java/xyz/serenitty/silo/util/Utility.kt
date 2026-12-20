@@ -49,8 +49,8 @@ import java.io.OutputStream
 object Utility {
     // The system sends this to registered receivers; its constant is not in the public SDK.
     private const val ACTION_USER_RESTRICTIONS_CHANGED = "android.os.action.USER_RESTRICTIONS_CHANGED"
-    // Guards the picker policy state below, shared by the work process's callbacks and Binder calls.
-    private val pickingLock = Any()
+    // A sharing change and a policy rebuild must never interleave with an isolation transition.
+    internal val policyLock = Any()
     private val pickingPolicy = CrossProfilePickingPolicy()
     private var pickingRestrictionsReceiver: BroadcastReceiver? = null
     private var workPolicyRebuildAttempted = false
@@ -96,10 +96,10 @@ object Utility {
     internal fun isPairedSilo(uid: Int, paired: UserHandle?, self: UserHandle): Boolean =
         paired != null && paired != self && isSiloUid(uid, paired)
 
-    // A Binder caller that is Silo in this profile or in another profile of the same profile group.
+    // A sibling profile running the same APK is not necessarily our paired endpoint.
     @JvmStatic
-    fun isSiloCaller(context: Context, uid: Int): Boolean = uid == Process.myUid() || (isSiloAppId(uid)
-            && UserHandle.getUserHandleForUid(uid) in context.getSystemService(UserManager::class.java)!!.userProfiles)
+    fun isSiloCaller(context: Context, uid: Int): Boolean =
+        uid == Process.myUid() || (isSiloAppId(uid) && isPairedSilo(context, uid))
 
     @JvmStatic
     fun stringJoin(delimiter: String, list: Array<String>): String = list.joinToString(delimiter)
@@ -137,12 +137,15 @@ object Utility {
 
     // An absolute http or https address with a host, or null.
     internal fun webLink(value: String?): Uri? {
-        val uri = value?.toUri()?.normalizeScheme() ?: return null
-        return uri.takeIf { (it.scheme == "http" || it.scheme == "https") && !it.host.isNullOrEmpty() }
+        if (value == null || value.any { it.isISOControl() || it == '\\' }) return null
+        val uri = value.toUri().normalizeScheme()
+        return uri.takeIf {
+            (it.scheme == "http" || it.scheme == "https") && !it.host.isNullOrEmpty() && it.userInfo == null
+        }
     }
 
     @JvmStatic
-    fun watchCrossProfilePickingRestrictions(context: Context): Unit = synchronized(pickingLock) {
+    fun watchCrossProfilePickingRestrictions(context: Context): Unit = synchronized(policyLock) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || pickingRestrictionsReceiver != null) return@synchronized
         val app = context.applicationContext
         try {
@@ -163,7 +166,7 @@ object Utility {
         }
     }
 
-    private fun onCrossProfilePickingRestrictionsChanged(context: Context): Unit = synchronized(pickingLock) {
+    private fun onCrossProfilePickingRestrictionsChanged(context: Context): Unit = synchronized(policyLock) {
         try {
             if (!isWorkProfileOwner(context)) {
                 context.applicationContext.unregisterReceiver(pickingRestrictionsReceiver!!)
@@ -186,21 +189,22 @@ object Utility {
 
     // Enforce policies and configurations in the work profile
     @JvmStatic
-    fun enforceWorkProfilePolicies(context: Context): Unit = synchronized(pickingLock) {
+    fun enforceWorkProfilePolicies(context: Context): Unit = synchronized(policyLock) {
         // The process may have started before becoming profile owner during enrollment.
         watchCrossProfilePickingRestrictions(context)
         reapplyWorkProfilePolicies(context, crossProfilePickingOptIn())
     }
 
-    internal fun getCrossProfilePickingState(context: Context): Int = synchronized(pickingLock) {
-        val enabled = crossProfilePickingOptIn()
+    internal fun getCrossProfilePickingState(context: Context): Int = synchronized(policyLock) {
+        val enabled = !StrictIsolation.active && crossProfilePickingOptIn()
         val state = CrossProfilePickingPolicy.stateFor(enabled, isShareIntoWorkRestricted(context))
         if (pickingPolicy.isApplied(state)) return@synchronized state
         reapplyWorkProfilePolicies(context, enabled)
         confirmedCrossProfilePickingState(context, enabled)
     }
 
-    internal fun setCrossProfilePickingEnabled(context: Context, enabled: Boolean): Int = synchronized(pickingLock) {
+    internal fun setCrossProfilePickingEnabled(context: Context, enabled: Boolean): Int = synchronized(policyLock) {
+        if (StrictIsolation.active) return@synchronized getCrossProfilePickingState(context)
         val previous = crossProfilePickingOptIn()
         if (enabled == previous || (enabled && isShareIntoWorkRestricted(context))) {
             return@synchronized getCrossProfilePickingState(context)
@@ -283,7 +287,13 @@ object Utility {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && context.getSystemService(UserManager::class.java)!!
             .hasUserRestriction(UserManager.DISALLOW_SHARE_INTO_MANAGED_PROFILE)
 
-    private fun rebuildWorkProfilePolicies(context: Context, crossProfilePickingEnabled: Boolean): Int {
+    internal fun applyIsolationRoutes(context: Context, isolated: Boolean) {
+        pickingPolicy.apply { rebuildWorkProfilePolicies(context, crossProfilePickingOptIn(), isolated) }
+    }
+
+    private fun rebuildWorkProfilePolicies(
+        context: Context, crossProfilePickingEnabled: Boolean, isolated: Boolean = StrictIsolation.active,
+    ): Int {
         workPolicyRebuildAttempted = true
         // Saved again only when this rebuild completes, so a failed one is retried after an update.
         LocalStorageManager.getInstance().remove(LocalStorageManager.PREF_POLICY_INSTALL_TIME)
@@ -307,48 +317,46 @@ object Utility {
         // Used by FreezeService in profile
         allow(IntentFilter(DummyActivity.PUBLIC_FREEZE_ALL), DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED)
         allow(IntentFilter(DummyActivity.FINALIZE_PROVISION), DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED)
-        allow(IntentFilter(DummyActivity.START_FILE_SHUTTLE), DevicePolicyManager.FLAG_MANAGED_CAN_ACCESS_PARENT)
-        allow(IntentFilter(DummyActivity.START_FILE_SHUTTLE_2), DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED)
+        if (!isolated) {
+            allow(IntentFilter(DummyActivity.START_FILE_SHUTTLE), DevicePolicyManager.FLAG_MANAGED_CAN_ACCESS_PARENT)
+            allow(IntentFilter(DummyActivity.START_FILE_SHUTTLE_2), DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED)
+        }
         allow(IntentFilter(DummyActivity.SYNCHRONIZE_PREFERENCE), DevicePolicyManager.FLAG_MANAGED_CAN_ACCESS_PARENT)
         // Needed by ShelterService and has to be proxied by the MainActivity in main profile
         allow(IntentFilter(DummyActivity.INSTALL_PACKAGE), DevicePolicyManager.FLAG_MANAGED_CAN_ACCESS_PARENT)
         allow(IntentFilter(DummyActivity.UNINSTALL_PACKAGE), DevicePolicyManager.FLAG_MANAGED_CAN_ACCESS_PARENT)
 
-        // Allow ACTION_SEND and ACTION_SEND_MULTIPLE to cross from managed to parent
-        val actionSendFilter = IntentFilter()
-        actionSendFilter.addAction(Intent.ACTION_SEND)
-        actionSendFilter.addAction(Intent.ACTION_SEND_MULTIPLE)
-        try {
-            actionSendFilter.addDataType("*/*")
-        } catch (ignored: IntentFilter.MalformedMimeTypeException) {
-            // A constant wildcard type is always well-formed.
+        if (!isolated) {
+            val send = IntentFilter(Intent.ACTION_SEND, "*/*").apply {
+                addAction(Intent.ACTION_SEND_MULTIPLE)
+                addCategory(Intent.CATEGORY_DEFAULT)
+            }
+            allow(send, DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED)
         }
-        actionSendFilter.addCategory(Intent.CATEGORY_DEFAULT)
-        allow(actionSendFilter, DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED)
 
         // Web links cross only as Silo's signed, sealed request after the user confirms the address, so no intent
         // extras, ClipData or grants go along. Android's restriction on sharing into Work suspends Personal to Work.
         val storage = LocalStorageManager.getInstance()
-        val workLinksToPersonal = storage.getBoolean(LocalStorageManager.PREF_WORK_LINKS_TO_PERSONAL)
+        val workLinksToPersonal = !isolated && storage.getBoolean(LocalStorageManager.PREF_WORK_LINKS_TO_PERSONAL)
         setLinkActivityEnabled(context, workLinksToPersonal)
         if (workLinksToPersonal) {
             allow(IntentFilter(DummyActivity.OPEN_LINK_IN_PERSONAL), DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED)
         }
         // One reading for both the link and picker routes, so the cached state describes the routes installed here.
         val shareIntoWorkRestricted = isShareIntoWorkRestricted(context)
-        if (storage.getBoolean(LocalStorageManager.PREF_PERSONAL_LINKS_TO_WORK) && !shareIntoWorkRestricted) {
+        if (!isolated && storage.getBoolean(LocalStorageManager.PREF_PERSONAL_LINKS_TO_WORK) && !shareIntoWorkRestricted) {
             allow(IntentFilter(DummyActivity.OPEN_LINK_IN_WORK), DevicePolicyManager.FLAG_MANAGED_CAN_ACCESS_PARENT)
         }
 
         // Block contacts searching optionally
         manager.setCrossProfileContactsSearchDisabled(adminComponent,
-            SettingsManager.getInstance().blockContactsSearchingEnabled)
+            isolated || storage.getBoolean(LocalStorageManager.PREF_BLOCK_CONTACTS_SEARCHING))
 
         enforceUserRestrictions(context)
-        SettingsManager.getInstance().applyAll()
+        SettingsManager.getInstance().applyAll(isolated)
         manager.setProfileEnabled(adminComponent)
 
-        val pickerState = CrossProfilePickingPolicy.stateFor(crossProfilePickingEnabled, shareIntoWorkRestricted)
+        val pickerState = CrossProfilePickingPolicy.stateFor(!isolated && crossProfilePickingEnabled, shareIntoWorkRestricted)
         if (pickerState == IShelterService.CROSS_PROFILE_PICKING_ENABLED) {
             val photoPickerAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                     || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
@@ -415,7 +423,7 @@ object Utility {
     }
 
     // Under the rebuild's lock, so a rebuild cannot apply the choice from before this change.
-    internal fun setUnknownSourcesBlocked(context: Context, blocked: Boolean): Unit = synchronized(pickingLock) {
+    internal fun setUnknownSourcesBlocked(context: Context, blocked: Boolean): Unit = synchronized(policyLock) {
         check(LocalStorageManager.getInstance().saveBoolean(LocalStorageManager.PREF_BLOCK_UNKNOWN_SOURCES, blocked)) {
             "Could not save the unknown sources setting"
         }
@@ -425,6 +433,7 @@ object Utility {
 
     /** See IShelterService.getCrossProfileLinks. Runs in the work profile. */
     internal fun crossProfileLinks(context: Context): Int {
+        if (StrictIsolation.active) return 0
         val storage = LocalStorageManager.getInstance()
         var links = 0
         if (storage.getBoolean(LocalStorageManager.PREF_PERSONAL_LINKS_TO_WORK)) links = IShelterService.LINKS_PERSONAL_TO_WORK
@@ -455,7 +464,7 @@ object Utility {
      * waiting on another rebuild sees its result.
      */
     @JvmStatic
-    fun reconcileWorkPoliciesAfterUpdate(context: Context): Unit = synchronized(pickingLock) {
+    fun reconcileWorkPoliciesAfterUpdate(context: Context): Unit = synchronized(policyLock) {
         val storage = LocalStorageManager.getInstance()
         try {
             if (!isWorkProfileOwner(context) || !AuthenticationUtility.hasProvisioningKey()
@@ -473,7 +482,8 @@ object Utility {
         context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
 
     // Under the rebuild's lock, so a rebuild cannot apply the choice from before this change.
-    internal fun setCrossProfileLinks(context: Context, link: Int, enabled: Boolean): Boolean = synchronized(pickingLock) {
+    internal fun setCrossProfileLinks(context: Context, link: Int, enabled: Boolean): Boolean = synchronized(policyLock) {
+        if (StrictIsolation.active) return@synchronized false
         val pref = when (link) {
             IShelterService.LINKS_WORK_TO_PERSONAL -> LocalStorageManager.PREF_WORK_LINKS_TO_PERSONAL
             IShelterService.LINKS_PERSONAL_TO_WORK -> LocalStorageManager.PREF_PERSONAL_LINKS_TO_WORK
