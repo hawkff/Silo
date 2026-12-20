@@ -283,11 +283,13 @@ class AppListState(
                 items += AppMenuItem(AppAction.FREEZE, R.string.freeze_app)
                 items += AppMenuItem(AppAction.LAUNCH, R.string.launch)
             }
-            items += AppMenuItem(AppAction.ALLOW_WIDGETS, R.string.allow_cross_profile_widgets,
-                widgetProviders.contains(app.packageName))
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                items += AppMenuItem(AppAction.ALLOW_INTERACTION, R.string.allow_cross_profile_interaction,
-                    crossProfilePackages.contains(app.packageName))
+            if (!storage.isolated) {
+                items += AppMenuItem(AppAction.ALLOW_WIDGETS, R.string.allow_cross_profile_widgets,
+                    widgetProviders.contains(app.packageName))
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    items += AppMenuItem(AppAction.ALLOW_INTERACTION, R.string.allow_cross_profile_interaction,
+                        crossProfilePackages.contains(app.packageName))
+                }
             }
             // Show All lists the framework package "android", which cannot be frozen or backed up.
             if (app.packageName != FRAMEWORK_PACKAGE) {
@@ -410,6 +412,9 @@ class AppListState(
                     backups.onSettingsChanged(connection.workService)
                     refresh(true)
                 } catch (ignored: RemoteException) {
+                } catch (ignored: IllegalStateException) {
+                    Toast.makeText(context, R.string.work_security_not_applied, Toast.LENGTH_SHORT).show()
+                    refresh(true)
                 }
             }
         }

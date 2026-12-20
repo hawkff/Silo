@@ -134,7 +134,12 @@ class ProfileConfig(private val context: Context, private val workService: IShel
         val work = fromWork { workState(showAll = true) }
         val notApplied = LinkedHashSet<Int>()
         for (change in plan.settingChanges) {
-            if (change.widening()?.let { it in allowed } == false) continue
+            val widening = change.widening()
+            if (widening != null && widening !in allowed) continue
+            if (widening != null && settings.isolated) {
+                notApplied += R.string.strict_isolation_locked
+                continue
+            }
             applySetting(change.key, change.to, notApplied)
         }
 

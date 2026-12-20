@@ -58,6 +58,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -192,7 +194,10 @@ internal class BackupState(application: Application, private val workService: IS
     }
 
     fun unlock(password: CharArray) {
-        val bytes = importBytes ?: return
+        val bytes = importBytes ?: run {
+            password.fill('\u0000')
+            return
+        }
         inBackground(R.string.backup_reading) {
             try {
                 decode(bytes, password)
@@ -203,24 +208,23 @@ internal class BackupState(application: Application, private val workService: IS
     }
 
     private suspend fun decode(bytes: ByteArray, password: CharArray?): BackupDialog {
+        importBytes = null
         val preview = try {
             BackupCodec.decode(bytes, password)
         } catch (e: BackupException) {
-            importBytes = bytes
-            return when (e.error) {
-                BackupError.PASSWORD_REQUIRED -> BackupDialog.ImportPassword(wrong = password != null)
-                BackupError.WRONG_PASSWORD_OR_TAMPERED -> BackupDialog.ImportPassword(wrong = true)
-                else -> {
-                    importBytes = null
-                    throw e
-                }
+            if (e.error == BackupError.PASSWORD_REQUIRED || e.error == BackupError.WRONG_PASSWORD_OR_TAMPERED) {
+                importBytes = bytes
+                return BackupDialog.ImportPassword(wrong = password != null)
             }
+            throw e
+        } finally {
+            if (importBytes !== bytes) bytes.fill(0)
         }
-        importBytes = null
         return BackupDialog.ImportPreview(preview, ProfileConfig(context, workService).plan(preview.payload))
     }
 
     fun cancelImport() {
+        importBytes?.fill(0)
         importBytes = null
         dialog = null
     }
@@ -398,6 +402,7 @@ internal class BackupState(application: Application, private val workService: IS
     override fun onCleared() {
         exportBytes?.fill(0)
         exportBytes = null
+        importBytes?.fill(0)
         importBytes = null
         stopWaiting?.complete(Unit)
     }
@@ -752,9 +757,11 @@ private fun FormDialog(
     confirmEnabled: Boolean,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
+    secure: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    BasicAlertDialog(onDismissRequest = onDismiss) {
+    val policy = if (secure) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit
+    BasicAlertDialog(onDismissRequest = onDismiss, properties = DialogProperties(securePolicy = policy)) {
         GlassSurface(hazeState, RoundedCornerShape(28.dp), ownWindow = true) {
             Column(Modifier.padding(24.dp)) {
                 Text(stringResource(title), style = MaterialTheme.typography.headlineSmall,
@@ -814,6 +821,7 @@ private fun PasswordDialog(
         confirmEnabled = plain || password.text.isNotEmpty() && password.text.contentEquals(confirmation.text),
         onDismiss = onDismiss,
         onConfirm = { onConfirm(if (plain) null else password.toCharArray()) },
+        secure = true,
     ) {
         if (plain) {
             DialogNote(stringResource(R.string.backup_plain_selected), error = true)
@@ -876,6 +884,7 @@ private fun UnlockDialog(hazeState: HazeState, wrong: Boolean, onDismiss: () -> 
         confirmEnabled = password.text.isNotEmpty(),
         onDismiss = onDismiss,
         onConfirm = { onConfirm(password.toCharArray()) },
+        secure = true,
     ) {
         DialogNote(stringResource(R.string.backup_import_password_summary))
         PasswordField(password, R.string.backup_password, isError = wrong)

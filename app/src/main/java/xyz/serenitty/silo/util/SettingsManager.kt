@@ -28,11 +28,14 @@ class SettingsManager private constructor(private val context: Context) {
 
     private fun saveAndSync(name: String, value: Any) = syncSettingsToProfile(name, value, saveForSync(name, value))
 
-    fun applySynchronizedPreference(request: Intent): Boolean {
+    fun applySynchronizedPreference(request: Intent): Boolean = synchronized(Utility.policyLock) {
         if (DummyActivity.SYNCHRONIZE_PREFERENCE != request.action
             || !AuthenticationUtility.checkIntent(request)) return false
         val value = getPreferenceRequestValue(request) ?: return false
-        return storage.saveSynchronizedPreference(request.getStringExtra(EXTRA_PREFERENCE_NAME)!!, value,
+        val name = request.getStringExtra(EXTRA_PREFERENCE_NAME)!!
+        if (storage.isolated && (name == LocalStorageManager.PREF_CROSS_PROFILE_FILE_CHOOSER ||
+                name == LocalStorageManager.PREF_BLOCK_CONTACTS_SEARCHING)) return false
+        storage.saveSynchronizedPreference(name, value,
             request.getLongExtra(EXTRA_PREFERENCE_REVISION, 0))
     }
 
@@ -53,21 +56,33 @@ class SettingsManager private constructor(private val context: Context) {
             return Utility.getCrossProfilePickingState(context)
         }
 
-    // Enforce all settings
-    fun applyAll() {
-        applyCrossProfileFileChooser()
+    val isolated get() = storage.isolated
+
+    // Close Personal before Work changes. Reconcile on readback too, including after a lost reply.
+    fun applyPersonalIsolation(enabled: Boolean, links: Int) {
+        if (!enabled && !isolated) return
+        if (enabled && !isolated) storage.setPersonalIsolation(true)
+        applyCrossProfileFileChooser(enabled)
+        Utility.setLinkActivityEnabled(context, !enabled && links and IShelterService.LINKS_PERSONAL_TO_WORK != 0)
+        if (!enabled) storage.setPersonalIsolation(false)
+    }
+
+    fun applyAll(isolated: Boolean = storage.isolated) {
+        applyCrossProfileFileChooser(isolated)
         applyPaymentStub()
     }
 
     // Read and apply the enabled state of the cross profile file chooser
-    fun applyCrossProfileFileChooser() {
-        setComponentEnabled(CrossProfileDocumentsProvider::class.java, crossProfileFileChooserEnabled)
+    fun applyCrossProfileFileChooser(isolated: Boolean = storage.isolated) {
+        setComponentEnabled(CrossProfileDocumentsProvider::class.java,
+            !isolated && storage.getBoolean(LocalStorageManager.PREF_CROSS_PROFILE_FILE_CHOOSER))
     }
 
     // Enabled state of the cross profile file chooser
     var crossProfileFileChooserEnabled: Boolean
-        get() = storage.getBoolean(LocalStorageManager.PREF_CROSS_PROFILE_FILE_CHOOSER)
+        get() = !isolated && storage.getBoolean(LocalStorageManager.PREF_CROSS_PROFILE_FILE_CHOOSER)
         set(enabled) {
+            check(!isolated)
             val name = LocalStorageManager.PREF_CROSS_PROFILE_FILE_CHOOSER
             val revision = saveForSync(name, enabled)
             applyCrossProfileFileChooser()
@@ -98,8 +113,9 @@ class SettingsManager private constructor(private val context: Context) {
 
     // Blocked state of cross-profile contacts searching
     var blockContactsSearchingEnabled: Boolean
-        get() = storage.getBoolean(LocalStorageManager.PREF_BLOCK_CONTACTS_SEARCHING)
+        get() = isolated || storage.getBoolean(LocalStorageManager.PREF_BLOCK_CONTACTS_SEARCHING)
         set(enabled) {
+            check(!isolated)
             saveAndSync(LocalStorageManager.PREF_BLOCK_CONTACTS_SEARCHING, enabled)
         }
 

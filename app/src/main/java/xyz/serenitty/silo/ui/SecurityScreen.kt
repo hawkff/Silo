@@ -59,6 +59,8 @@ import xyz.serenitty.silo.R
 import xyz.serenitty.silo.services.IShelterService
 import xyz.serenitty.silo.ui.theme.glassSource
 import xyz.serenitty.silo.util.ApplicationInfoWrapper
+import xyz.serenitty.silo.util.SettingsManager
+import xyz.serenitty.silo.util.StrictIsolation
 import xyz.serenitty.silo.util.Utility
 
 // AOSP Settings screens, not in the public SDK. Trusted credentials lists work certificates in their own group.
@@ -103,6 +105,10 @@ private class SecurityState(
         private set
     var readOnce by mutableStateOf(false)
         private set
+    var isolation by mutableIntStateOf(IShelterService.ISOLATION_OFF)
+        private set
+    var isolationRequest by mutableStateOf<Boolean?>(null)
+    val sharingEnabled get() = enabled && isolation == IShelterService.ISOLATION_OFF
     var restrictions by mutableIntStateOf(0)
         private set
     var lock by mutableIntStateOf(IShelterService.WORK_LOCK_UNKNOWN)
@@ -145,6 +151,15 @@ private class SecurityState(
     private val readBlock: suspend () -> Unit = { readNow() }
 
     fun read() = launch(readBlock)
+
+    fun changeIsolation(enabled: Boolean) = change {
+        val settings = SettingsManager.getInstance()
+        if (enabled) settings.applyPersonalIsolation(true, 0)
+        val applied = workService.setIsolationEnabled(enabled)
+        // Finish the local change even if the screen closes while the call is in progress.
+        if (applied && !enabled) settings.applyPersonalIsolation(false, workService.crossProfileLinks)
+        applied
+    }
 
     fun changeRestriction(restriction: Int, blocked: Boolean) = change { workService.setWorkSecurityRestriction(restriction, blocked) }
 
@@ -238,12 +253,15 @@ private class SecurityState(
             val vpnApps = workService.vpnApps
             val vpnPackage = workService.alwaysOnVpnPackage
             val vpnLockdown = workService.alwaysOnVpnLockdown
+            val isolation = workService.isolationState
             val links = workService.crossProfileLinks
+            SettingsManager.getInstance().applyPersonalIsolation(isolation != IShelterService.ISOLATION_OFF, links)
             val personalLinksSuspended = isPersonalLinksSuspended(links)
             val calendarApps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 workService.crossProfileCalendarPackages?.map(::personalApp)
             } else emptyList()
             val readback: () -> Unit = {
+                this.isolation = isolation
                 this.restrictions = restrictions
                 this.lock = lock
                 this.permissionPolicy = permissionPolicy
@@ -299,9 +317,29 @@ fun SecurityScreen(workService: IShelterService, onBack: () -> Unit, onDisconnec
         ) {
             if (state.readOnce && !state.available) item { Note(stringResource(R.string.work_security_unavailable)) }
             item { SectionHeader(R.string.work_security_restrictions) }
+            item {
+                val unrestricted = state.isolation == IShelterService.ISOLATION_OFF && state.calendarApps == null
+                val summary = when {
+                    unrestricted -> R.string.strict_isolation_calendar
+                    state.isolation == IShelterService.ISOLATION_INCOMPLETE -> R.string.strict_isolation_incomplete
+                    else -> R.string.strict_isolation_summary
+                }
+                SwitchRow(R.string.strict_isolation, summary, state.isolation == IShelterService.ISOLATION_ON,
+                    enabled = state.enabled && !unrestricted) {
+                    state.isolationRequest = it
+                }
+            }
+            if (state.isolation == IShelterService.ISOLATION_INCOMPLETE) {
+                item {
+                    TextButton(onClick = { state.isolationRequest = false }, enabled = state.enabled) {
+                        Text(stringResource(R.string.strict_isolation_restore))
+                    }
+                }
+            }
             for (row in RESTRICTION_ROWS) {
                 item(key = row.restriction) {
-                    SwitchRow(row.title, row.summary, state.restrictions and row.restriction != 0, enabled = state.enabled) {
+                    SwitchRow(row.title, row.summary, state.restrictions and row.restriction != 0,
+                        enabled = if (StrictIsolation.controls(row.restriction)) state.sharingEnabled else state.enabled) {
                         state.changeRestriction(row.restriction, it)
                     }
                 }
@@ -334,7 +372,7 @@ fun SecurityScreen(workService: IShelterService, onBack: () -> Unit, onDisconnec
                         state.links and IShelterService.LINKS_WORK_TO_PERSONAL_SUSPENDED != 0
                     } else state.personalLinksSuspended
                     SwitchRow(title, if (suspended) R.string.links_suspended else summary, state.links and link != 0,
-                        enabled = state.enabled) { state.changeLinks(link, it) }
+                        enabled = state.sharingEnabled) { state.changeLinks(link, it) }
                 }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) calendarSection(state)
@@ -371,7 +409,7 @@ fun SecurityScreen(workService: IShelterService, onBack: () -> Unit, onDisconnec
                         DevicePolicyManager.PERMISSION_POLICY_PROMPT to R.string.permission_policy_prompt,
                         DevicePolicyManager.PERMISSION_POLICY_AUTO_DENY to R.string.permission_policy_auto_deny,
                     )) {
-                        RadioRow(label, state.permissionPolicy == policy, state.enabled) { state.changePermissionPolicy(policy) }
+                        RadioRow(label, state.permissionPolicy == policy, state.sharingEnabled) { state.changePermissionPolicy(policy) }
                     }
                 }
             }
@@ -384,6 +422,17 @@ fun SecurityScreen(workService: IShelterService, onBack: () -> Unit, onDisconnec
                     onChange = state::changeWatcher)
             }
         }
+    }
+    state.isolationRequest?.let { enable ->
+        SiloDialog(
+            hazeState,
+            title = stringResource(if (enable) R.string.strict_isolation_enable else R.string.strict_isolation_disable),
+            text = textResource(if (enable) R.string.strict_isolation_confirm else R.string.strict_isolation_restore_summary),
+            dismissLabel = stringResource(R.string.cancel),
+            onDismiss = { state.isolationRequest = null },
+            confirmLabel = stringResource(if (enable) R.string.strict_isolation_on else R.string.strict_isolation_restore),
+            onConfirm = { if (state.changeIsolation(enable)) state.isolationRequest = null },
+        )
     }
     state.vpnCandidate?.let { app ->
         // The choice goes with the app in one change, so Work is never without lockdown in between.
@@ -490,7 +539,7 @@ private fun CalendarAppRow(text: String, target: String, state: SecurityState, o
         Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         // Screen readers name the app, since every row has the same button.
         val description = stringResource(R.string.work_calendar_revoke_app, target)
-        TextButton(onClick = onRevoke, enabled = state.enabled,
+        TextButton(onClick = onRevoke, enabled = state.sharingEnabled,
             modifier = Modifier.semantics { contentDescription = description }) {
             Text(stringResource(R.string.work_calendar_revoke))
         }
@@ -502,7 +551,7 @@ private fun CalendarAddRow(state: SecurityState) {
     val choices = state.calendarChoices
     Box {
         InfoRow(R.string.work_calendar_add, stringResource(R.string.work_calendar_add_summary),
-            enabled = state.enabled && state.calendarApps != null) { state.loadCalendarChoices() }
+            enabled = state.sharingEnabled && state.calendarApps != null) { state.loadCalendarChoices() }
         DropdownMenu(expanded = choices != null, onDismissRequest = { state.calendarChoices = null }) {
             if (choices.isNullOrEmpty()) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.work_calendar_no_choices)) }, enabled = false, onClick = {})

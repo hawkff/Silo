@@ -42,7 +42,8 @@ class UtilityTest {
         assertEquals("https://example.com/a?b=c#d", Utility.webLink("https://example.com/a?b=c#d").toString())
         assertEquals("http", Utility.webLink("HTTP://example.com")?.scheme)
         for (rejected in listOf(null, "", "example.com", "https://", "https:///path", "file:///sdcard/a.html",
-                "intent://example.com#Intent;scheme=https;end", "javascript:alert(1)", "content://example/a")) {
+                "intent://example.com#Intent;scheme=https;end", "javascript:alert(1)", "content://example/a",
+                "https://name@example.com", "https://example.com/\npath", "https://example.com\\path")) {
             assertNull(rejected, Utility.webLink(rejected))
         }
     }

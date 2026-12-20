@@ -3,11 +3,13 @@
 package xyz.serenitty.silo.ui
 
 import android.app.ActivityManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.RemoteException
 import android.provider.Settings
+import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -73,6 +75,8 @@ private class SettingsState(
     // A read asked for while a reply was pending; it runs once that reply arrives.
     private var pickerReadQueued = false
 
+    var isolated by mutableStateOf(manager.isolated)
+        private set
     var pickingChecked by mutableStateOf(false)
         private set
     var pickingEnabled by mutableStateOf(false)
@@ -105,6 +109,14 @@ private class SettingsState(
     /** Read again what may have changed in another screen, such as Android's special access settings. */
     fun onResume() {
         autoFreezeDelay = manager.autoFreezeDelay
+        isolated = manager.isolated
+        blockContactsSearching = manager.blockContactsSearchingEnabled
+        fileShuttle = manager.crossProfileFileChooserEnabled
+        if (isolated) {
+            pickingChecked = false
+            pickingEnabled = false
+            return
+        }
         updateCrossProfilePicking(null)
         readWorkFileShuttle()
     }
@@ -129,7 +141,7 @@ private class SettingsState(
         } catch (e: RuntimeException) {
             null
         }
-        if (work == false && fileShuttle) {
+        if (work == false && fileShuttle && !manager.isolated) {
             manager.setCrossProfileFileChooserLocally(false)
             fileShuttle = false
         }
@@ -199,6 +211,7 @@ private class SettingsState(
     }
 
     fun changeFileShuttle(enabled: Boolean) {
+        if (manager.isolated) return
         if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // All files access, in both profiles.
             if (!ensureAccess(R.string.request_storage_manager, Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION) {
@@ -222,6 +235,7 @@ private class SettingsState(
     }
 
     fun changeBlockContactsSearching(enabled: Boolean) {
+        if (manager.isolated) return
         manager.blockContactsSearchingEnabled = enabled
         blockContactsSearching = enabled
         backups.onSettingsChanged(workService)
@@ -307,24 +321,27 @@ fun SettingsScreen(
             contentPadding = padding,
         ) {
             item { SectionHeader(R.string.settings_interaction) }
+            if (state.isolated) item { Note(stringResource(R.string.strict_isolation_locked)) }
             item {
-                SwitchRow(R.string.settings_cross_profile_picking, state.pickingSummary, state.pickingChecked,
-                    enabled = state.pickingEnabled) { state.updateCrossProfilePicking(it) }
+                SwitchRow(R.string.settings_cross_profile_picking,
+                    if (state.isolated) R.string.settings_cross_profile_picking_desc else state.pickingSummary,
+                    !state.isolated && state.pickingChecked, enabled = !state.isolated && state.pickingEnabled) { state.updateCrossProfilePicking(it) }
             }
             item {
                 SwitchRow(R.string.settings_cross_profile_file_chooser,
                     when {
                         !state.fileShuttleAvailable -> R.string.settings_cross_profile_file_chooser_unavailable
-                        !state.fileShuttleConfirmed -> R.string.settings_cross_profile_file_chooser_unconfirmed
+                        !state.isolated && !state.fileShuttleConfirmed -> R.string.settings_cross_profile_file_chooser_unconfirmed
                         else -> R.string.settings_cross_profile_file_chooser_desc
                     },
                     // Shown on while the work profile may still share files, so "off" can be sent again.
-                    state.fileShuttle || (state.fileShuttleAvailable && !state.fileShuttleConfirmed), enabled = state.fileShuttleAvailable,
+                    !state.isolated && (state.fileShuttle || (state.fileShuttleAvailable && !state.fileShuttleConfirmed)),
+                    enabled = !state.isolated && state.fileShuttleAvailable,
                     onChange = state::changeFileShuttle)
             }
             item {
                 SwitchRow(R.string.settings_block_contacts_searching, R.string.settings_block_contacts_searching_desc,
-                    state.blockContactsSearching, onChange = state::changeBlockContactsSearching)
+                    state.blockContactsSearching, enabled = !state.isolated, onChange = state::changeBlockContactsSearching)
             }
             item {
                 SwitchRow(R.string.settings_payment_stub, R.string.settings_payment_stub_desc, state.paymentStub,
@@ -355,9 +372,13 @@ fun SettingsScreen(
             item { InfoRow(R.string.settings_version, state.version.orEmpty()) }
             item {
                 val url = stringResource(R.string.settings_source_code_url)
-                InfoRow(R.string.settings_source_code, url) {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                InfoRow(R.string.settings_latest_release, stringResource(R.string.settings_latest_release_summary)) {
+                    openProjectPage(context, "$url/releases/latest")
                 }
+            }
+            item {
+                val url = stringResource(R.string.settings_source_code_url)
+                InfoRow(R.string.settings_source_code, url) { openProjectPage(context, url) }
             }
         }
     }
@@ -375,6 +396,18 @@ fun SettingsScreen(
             },
         )
     }
+}
+
+private fun openProjectPage(context: Context, url: String) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
+        return
+    } catch (_: ActivityNotFoundException) {
+        // No browser installed.
+    } catch (_: SecurityException) {
+        // The device policy may block external links.
+    }
+    Toast.makeText(context, R.string.settings_no_browser, Toast.LENGTH_SHORT).show()
 }
 
 @Composable

@@ -111,4 +111,14 @@ interface IShelterService {
     @nullable List<String> getCrossProfileCalendarPackages();
     // Whether Android reports exactly these packages afterwards.
     boolean setCrossProfileCalendarPackages(in List<String> packages);
+
+    // Per-app Work policy on Android 9+. getAppPermissions reports the current value when available.
+    boolean setMeteredDataBlocked(String packageName, boolean blocked);
+
+    const int ISOLATION_OFF = 0;
+    const int ISOLATION_ON = 1;
+    // The saved settings are still available, but not every restriction was confirmed.
+    const int ISOLATION_INCOMPLETE = 2;
+    int getIsolationState();
+    boolean setIsolationEnabled(boolean enabled);
 }

@@ -52,6 +52,8 @@ object PermissionWatcher {
     private val random = SecureRandom()
     private val worker = Executors.newSingleThreadExecutor()
     private var packageReceiver: BroadcastReceiver? = null
+    // A failed commit still changed SharedPreferences in memory. Retry even if the next comparison is equal.
+    private var snapshotWritePending = false
 
     // Not under the lock, so a reader never waits behind a comparison.
     fun state(context: Context): Int =
@@ -67,7 +69,8 @@ object PermissionWatcher {
             createChannel(app)
             if (!canNotify(app)) return@synchronized false
             // What apps hold now is the baseline; only later grants are reported.
-            if (!saveSnapshot(app, currentGrants(app))) return@synchronized false
+            snapshotWritePending = !saveSnapshot(app, currentGrants(app))
+            if (snapshotWritePending) return@synchronized false
         }
         // A new generation for each opt-in, so alerts from an earlier one can no longer deny anything.
         val generation = if (enabled) generateSequence { random.nextLong() }.first { it != 0L } else 0L
@@ -149,7 +152,10 @@ object PermissionWatcher {
             }
         }
         // A grant that could not be reported stays out of the snapshot, so it is reported once Silo can notify.
-        saveSnapshot(context, withoutGrants(current, undelivered))
+        val next = withoutGrants(current, undelivered)
+        if (snapshotWritePending || ALL_PACKAGES_SNAPSHOT !in previous || next != previous - ALL_PACKAGES_SNAPSHOT) {
+            snapshotWritePending = !saveSnapshot(context, next)
+        }
     }
 
     /** [current] without the listed package and permission pairs. */

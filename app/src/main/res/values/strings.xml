@@ -118,6 +118,9 @@
     <string name="settings_dont_freeze_foreground_desc">Don’t freeze an app that’s on screen when you lock it, such as a music player. Freeze it later with Freeze marked apps.</string>
     <string name="settings_about">About</string>
     <string name="settings_version">Version</string>
+    <string name="settings_latest_release">Check latest release</string>
+    <string name="settings_latest_release_summary">Open the latest release on GitHub.</string>
+    <string name="settings_no_browser">No app could open this link.</string>
     <string name="settings_source_code">Source code</string>
     <string name="settings_source_code_url" translatable="false">https://github.com/hawkff/Silo</string>
 

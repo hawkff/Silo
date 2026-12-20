@@ -100,8 +100,14 @@ object BackupCodec {
         json.encodeToString(BackupEnvelope.serializer(), BackupEnvelope(header, payload)).encodeToByteArray()
             .also { if (it.size > MAX_FILE_BYTES) throw tooLarge() }
 
-    fun read(input: InputStream, password: CharArray?): BackupPreview =
-        decode(input.readAtMost(MAX_FILE_BYTES + 1), password)
+    fun read(input: InputStream, password: CharArray?): BackupPreview {
+        val bytes = input.readAtMost(MAX_FILE_BYTES + 1)
+        return try {
+            decode(bytes, password)
+        } finally {
+            bytes.fill(0)
+        }
+    }
 
     /** Parses and validates a backup without applying anything. Fails closed with [BackupException]. */
     fun decode(bytes: ByteArray, password: CharArray?): BackupPreview {
@@ -111,6 +117,7 @@ object BackupCodec {
         if (header.format != FORMAT_VERSION) {
             throw BackupException(BackupError.UNSUPPORTED_VERSION, "Unsupported format version ${header.format}")
         }
+        if (!header.encrypted && (header.kdf != null || header.salt != null || header.nonce != null)) throw malformed()
         val payloadJson = if (header.encrypted) decrypt(envelope, password) else envelope.payload
         val payload = parse { json.decodeFromJsonElement(BackupPayload.serializer(), payloadJson) }
         return BackupPreview(header.encrypted, payload.validated())
@@ -123,9 +130,11 @@ object BackupCodec {
         kdf.checkBounds()
         // Everything that can be checked without the key is checked before the expensive KDF.
         val salt = decodeBase64(header.salt)
+        if (salt.size != SALT_BYTES) throw malformed()
         val nonce = decodeBase64(header.nonce)
+        if (nonce.size != NONCE_BYTES) throw malformed()
         val ciphertext = decodeBase64((envelope.payload as? JsonPrimitive)?.takeIf { it.isString }?.content)
-        if (salt.size != SALT_BYTES || nonce.size != NONCE_BYTES || ciphertext.size < TAG_BYTES) throw malformed()
+        if (ciphertext.size < TAG_BYTES) throw malformed()
         val plaintext = crypt(Cipher.DECRYPT_MODE, password, header, salt, nonce, ciphertext)
         return try {
             parse { json.parseToJsonElement(checkedText(plaintext)) }
@@ -213,6 +222,7 @@ internal fun InputStream.readAtMost(maxBytes: Int): ByteArray {
     while (out.size() < maxBytes) {
         val count = read(buffer, 0, minOf(buffer.size, maxBytes - out.size()))
         if (count < 0) break
+        if (count == 0) throw BackupException(BackupError.MALFORMED, "Backup stream made no progress")
         out.write(buffer, 0, count)
     }
     return out.toByteArray()

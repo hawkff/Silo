@@ -2,6 +2,7 @@ package xyz.serenitty.silo.ui
 
 import android.Manifest
 import android.app.admin.DevicePolicyManager
+import android.os.Build
 import android.os.Bundle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -9,10 +10,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isOff
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -65,6 +70,33 @@ class AppPermissionsScreenTest {
             DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED)), sent)
         compose.onNodeWithText(context.getString(R.string.permission_grant_deny)).assertIsSelected()
         compose.onNodeWithText(context.getString(R.string.permission_grant_default)).assertIsNotSelected()
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.P)
+    fun meteredDataReflectsOnlyTheConfirmedWorkPolicy() {
+        var blocked = false
+        val sent = mutableListOf<String?>()
+        val work = object : FakeShelterService() {
+            override fun getAppPermissions(packageName: String?) =
+                permissions(DevicePolicyManager.PERMISSION_GRANT_STATE_DEFAULT, false).apply {
+                    putBoolean(WorkSecurity.KEY_METERED_BLOCKED, blocked)
+                }
+
+            override fun setMeteredDataBlocked(packageName: String?, value: Boolean): Boolean {
+                sent += packageName
+                if (value) blocked = true
+                return value
+            }
+        }
+        compose.setContent { SiloTheme { AppPermissionsScreen(work, "org.example.app", "Example", onBack = {}) } }
+        val row = hasText(context.getString(R.string.metered_data_block)) and isEnabled()
+        waitFor(row and isOff())
+        compose.onNode(row).performClick()
+        waitFor(row and isOn())
+        compose.onNode(row).performClick()
+        waitFor(row and isOn())
+        assertEquals(listOf("org.example.app", "org.example.app"), sent)
     }
 
     @Test

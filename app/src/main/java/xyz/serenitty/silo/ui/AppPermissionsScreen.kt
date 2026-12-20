@@ -71,14 +71,16 @@ fun AppPermissionsScreen(workService: IShelterService?, packageName: String, app
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Null until loaded, and when the work profile can't answer.
-    var permissions by remember(workService) { mutableStateOf<List<AppPermission>?>(null) }
-    var unavailable by remember(workService) { mutableStateOf(workService == null) }
-    var busy by remember(workService) { mutableStateOf(false) }
+    var permissions by remember(workService, packageName) { mutableStateOf<List<AppPermission>?>(null) }
+    var meteredBlocked by remember(workService, packageName) { mutableStateOf<Boolean?>(null) }
+    var meteredFrozen by remember(workService, packageName) { mutableStateOf(false) }
+    var unavailable by remember(workService, packageName) { mutableStateOf(workService == null) }
+    var busy by remember(workService, packageName) { mutableStateOf(false) }
     // Loads and changes run one at a time, so a change's readback is never replaced by an older load.
-    val calls = remember(workService) { Mutex() }
+    val calls = remember(workService, packageName) { Mutex() }
     suspend fun load() {
-        val loaded = try {
-            withContext(Dispatchers.IO) { workService?.getAppPermissions(packageName)?.let(::appPermissions) }
+        val bundle = try {
+            withContext(Dispatchers.IO) { workService?.getAppPermissions(packageName) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: RemoteException) {
@@ -86,23 +88,34 @@ fun AppPermissionsScreen(workService: IShelterService?, packageName: String, app
         } catch (e: RuntimeException) {
             null
         }
-        permissions = loaded
-        unavailable = loaded == null
+        permissions = bundle?.let(::appPermissions)
+        meteredBlocked = bundle?.takeIf { it.containsKey(WorkSecurity.KEY_METERED_BLOCKED) }
+            ?.getBoolean(WorkSecurity.KEY_METERED_BLOCKED)
+        meteredFrozen = bundle?.getBoolean(WorkSecurity.KEY_METERED_FROZEN) == true
+        unavailable = permissions == null
     }
-    suspend fun change(permission: AppPermission, grantState: Int) {
-        val applied = try {
-            withContext(Dispatchers.IO) {
-                workService?.setAppPermissionGrantState(packageName, permission.name, grantState) == true
+    fun change(apply: (IShelterService) -> Boolean) {
+        if (busy || workService == null) return
+        busy = true
+        scope.launch(Dispatchers.Main.immediate) {
+            try {
+                calls.withLock {
+                    val applied = try {
+                        withContext(Dispatchers.IO) { apply(workService) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: RemoteException) {
+                        false
+                    } catch (e: RuntimeException) {
+                        false
+                    }
+                    if (!applied) Toast.makeText(context, R.string.work_security_not_applied, Toast.LENGTH_SHORT).show()
+                    load()
+                }
+            } finally {
+                busy = false
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: RemoteException) {
-            false
-        } catch (e: RuntimeException) {
-            false
         }
-        if (!applied) Toast.makeText(context, R.string.work_security_not_applied, Toast.LENGTH_SHORT).show()
-        load()
     }
     LifecycleResumeEffect(workService, packageName) {
         val loading = scope.launch(Dispatchers.Main.immediate) { calls.withLock { load() } }
@@ -133,6 +146,17 @@ fun AppPermissionsScreen(workService: IShelterService?, packageName: String, app
                 }
             }
             val shown = permissions
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && shown != null) {
+                item {
+                    val blocked = meteredBlocked
+                    if (blocked == null) Note(stringResource(R.string.metered_data_unavailable))
+                    else SwitchRow(R.string.metered_data_block,
+                        if (meteredFrozen) R.string.metered_data_frozen else R.string.metered_data_summary,
+                        blocked, enabled = !busy && !meteredFrozen) { value ->
+                        change { it.setMeteredDataBlocked(packageName, value) }
+                    }
+                }
+            }
             when {
                 unavailable -> item { Note(stringResource(R.string.work_security_unavailable)) }
                 shown == null -> Unit
@@ -144,14 +168,7 @@ fun AppPermissionsScreen(workService: IShelterService?, packageName: String, app
                     }
                     items(shown, key = { it.name }) { permission ->
                         PermissionRow(permission, enabled = !busy) { grantState ->
-                            busy = true
-                            scope.launch(Dispatchers.Main.immediate) {
-                                try {
-                                    calls.withLock { change(permission, grantState) }
-                                } finally {
-                                    busy = false
-                                }
-                            }
+                            change { it.setAppPermissionGrantState(packageName, permission.name, grantState) }
                         }
                     }
                 }

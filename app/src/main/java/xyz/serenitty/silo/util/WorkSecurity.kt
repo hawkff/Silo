@@ -24,6 +24,8 @@ object WorkSecurity {
     const val KEY_LABELS = "labels"
     const val KEY_GRANT_STATES = "grantStates"
     const val KEY_GRANTED = "granted"
+    const val KEY_METERED_BLOCKED = "meteredBlocked"
+    const val KEY_METERED_FROZEN = "meteredFrozen"
 
     private val USER_RESTRICTIONS = mapOf(
         IShelterService.WORK_SECURITY_CROSS_PROFILE_COPY to UserManager.DISALLOW_CROSS_PROFILE_COPY_PASTE,
@@ -124,7 +126,7 @@ object WorkSecurity {
     fun setAlwaysOnVpn(context: Context, packageName: String?, lockdown: Boolean): Boolean {
         if (packageName != null && vpnApps(context).none { it.packageName == packageName }) return false
         val blocked = lockdown && packageName != null
-        synchronized(vpnLock) {
+        synchronized(packagePolicyLock) {
             val replaced = replaceAlwaysOnVpn(alwaysOnVpnPackage(context),
                 alwaysOnVpnLockdown(context) == IShelterService.VPN_LOCKDOWN_ON, { alwaysOnVpnPackage(context) },
                 { app, appLockdown -> applyAlwaysOnVpn(context, app, appLockdown) }, packageName, blocked)
@@ -133,14 +135,14 @@ object WorkSecurity {
         }
     }
 
-    // Held while the always-on VPN changes and while a freeze checks and hides an app, so neither lands in between.
-    private val vpnLock = Any()
+    // A freeze must not interleave with a VPN change or a metered package list replacement.
+    private val packagePolicyLock = Any()
 
     /**
      * Freezes [packageName] unless it is this profile's always-on VPN app: Android treats a hidden app as removed and
      * turns always-on VPN and its lockdown off. Null if skipped, otherwise Android's result.
      */
-    fun hideUnlessAlwaysOnVpn(context: Context, packageName: String): Boolean? = synchronized(vpnLock) {
+    fun hideUnlessAlwaysOnVpn(context: Context, packageName: String): Boolean? = synchronized(packagePolicyLock) {
         if (isAlwaysOnVpn(context, packageName)) null
         else policy(context).setApplicationHidden(admin(context), packageName, true)
     }
@@ -192,6 +194,16 @@ object WorkSecurity {
         // Apps built before runtime permissions keep the grant; Android enforces a denial through app ops instead.
         val legacy = (app.applicationInfo?.targetSdkVersion ?: 0) < Build.VERSION_CODES.M
         return Bundle().apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                try {
+                    val blocked = policy.getMeteredDataDisabledPackages(admin).toSet()
+                    val wanted = if (packageName in blocked) blocked - packageName else blocked + packageName
+                    putBoolean(KEY_METERED_FROZEN, wanted.any { policy.isApplicationHidden(admin, it) })
+                    putBoolean(KEY_METERED_BLOCKED, packageName in blocked)
+                } catch (_: RuntimeException) {
+                    // A missing network policy must not hide runtime permissions.
+                }
+            }
             putStringArray(KEY_NAMES, permissions.keys.toTypedArray())
             putStringArray(KEY_LABELS, permissions.keys.map { permissionLabel(packages, it) }.toTypedArray())
             putIntArray(KEY_GRANT_STATES, grantStates.toIntArray())
@@ -200,6 +212,17 @@ object WorkSecurity {
             }.toBooleanArray())
         }
     }
+
+    fun setMeteredDataBlocked(context: Context, packageName: String, blocked: Boolean): Boolean =
+        synchronized(packagePolicyLock) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || installedApp(context, packageName) == null) return false
+            val policy = policy(context)
+            val admin = admin(context)
+            updateMeteredPackages(packageName, blocked,
+                { policy.getMeteredDataDisabledPackages(admin) },
+                { policy.isApplicationHidden(admin, it) },
+                { policy.setMeteredDataDisabledPackages(admin, it) })
+        }
 
     fun setAppPermissionGrantState(context: Context, packageName: String, permission: String, grantState: Int): Boolean {
         require(grantState in GRANT_STATES) { "Unknown grant state $grantState" }
@@ -263,6 +286,25 @@ object WorkSecurity {
         }
         return permissions
     }
+}
+
+internal fun updateMeteredPackages(
+    packageName: String,
+    blocked: Boolean,
+    read: () -> List<String>,
+    hidden: (String) -> Boolean,
+    write: (List<String>) -> List<String>,
+): Boolean {
+    val previous = read().toSet()
+    if ((packageName in previous) == blocked) return true
+    val wanted = if (blocked) previous + packageName else previous - packageName
+    // Android drops hidden packages from the whole list, even when trying to roll back a failed write.
+    if (wanted.any(hidden)) return false
+    val refused = write(wanted.toList())
+    val actual = read().toSet()
+    if (actual == wanted && refused.isEmpty()) return true
+    if (actual != previous) write(previous.toList())
+    return false
 }
 
 /**

@@ -721,8 +721,9 @@ class DummyActivity : Activity() {
     // without extras. Work also checks that Personal to Work is still chosen and not restricted.
     private fun actionOpenLink() {
         val link = Utility.webLink(AuthenticationUtility.openLink(intent.getStringExtra(EXTRA_SEALED_LINK)))
-        val allowed = !isProfileOwner || (LocalStorageManager.getInstance()
-            .getBoolean(LocalStorageManager.PREF_PERSONAL_LINKS_TO_WORK) && !Utility.isShareIntoWorkRestricted(this))
+        val storage = LocalStorageManager.getInstance()
+        val allowed = !storage.isolated && (!isProfileOwner ||
+            (storage.getBoolean(LocalStorageManager.PREF_PERSONAL_LINKS_TO_WORK) && !Utility.isShareIntoWorkRestricted(this)))
         if (link != null && allowed) {
             val target = linkTarget(Intent(Intent.ACTION_VIEW, link).addCategory(Intent.CATEGORY_BROWSABLE))
             val message = if (target == null) R.string.open_link_no_app else try {
@@ -1061,8 +1062,10 @@ class DummyActivity : Activity() {
                         // provider also reports the size the other profile declared for it.
                         val length = source.length
                         val declared = declaredSize(resolver, uri)
+                        // A provider's size hint is not a trusted disk allocation request.
+                        if (length >= 0 && declared >= 0 && length != declared) return@use false
                         source.createInputStream().use { input ->
-                            session.openWrite(UUID.randomUUID().toString(), 0, if (length >= 0) length else declared)
+                            session.openWrite(UUID.randomUUID().toString(), 0, length)
                                 .use { output ->
                                     val copied = input.copyTo(output, 65536)
                                     session.fsync(output)

@@ -57,6 +57,22 @@ class BackupCodecTest {
         edit(BackupCodec.encodePlain(payload)) { it.editObject("payload", change) }
 
     @Test
+    fun aPlainBackupCannotClaimEncryptionParameters() {
+        val bytes = edit(BackupCodec.encodePlain(payload)) { file ->
+            file.editObject("header") { it.with("nonce", JsonPrimitive("unused")) }
+        }
+        assertError(BackupError.MALFORMED) { BackupCodec.decode(bytes, null) }
+    }
+
+    @Test
+    fun aStalledProviderDoesNotLoopForever() {
+        val input = object : ByteArrayInputStream(byteArrayOf(1)) {
+            override fun read(bytes: ByteArray, offset: Int, length: Int): Int = 0
+        }
+        assertError(BackupError.MALFORMED) { BackupCodec.read(input, null) }
+    }
+
+    @Test
     fun plainRoundTripIsMarkedPlain() {
         val bytes = BackupCodec.encodePlain(payload)
         val header = Json.parseToJsonElement(bytes.decodeToString()).jsonObject.getValue("header").jsonObject

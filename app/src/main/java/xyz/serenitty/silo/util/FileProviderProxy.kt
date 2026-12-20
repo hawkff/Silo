@@ -20,6 +20,7 @@ import java.util.UUID
 class FileProviderProxy : FileProvider() {
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
         if (uri.path?.startsWith(FORWARD_PATH_PREFIX) != true) return super.openFile(uri, mode)
+        if (mode != "r") throw FileNotFoundException("Forwarded files are read-only")
         return forwardProxy(uri)?.take() ?: throw FileNotFoundException("Forwarded file is no longer available")
     }
 
@@ -42,7 +43,7 @@ class FileProviderProxy : FileProvider() {
 
         private class Forward(val proxy: UriForwardProxy, val expiresAt: Long)
 
-        private val forwards = HashMap<String, Forward>()
+        private val forwards = HashMap<Uri, Forward>()
         private val expiry = Handler(Looper.getMainLooper())
 
         // Returns a new Uri that reads [proxy] until it is released or expires.
@@ -52,7 +53,7 @@ class FileProviderProxy : FileProvider() {
                             ttlMillis: Long = FORWARD_TTL_MILLIS): Uri {
             val token = UUID.randomUUID().toString()
             val uri = Uri.parse("content://$AUTHORITY_NAME$FORWARD_PATH_PREFIX$token.$suffix")
-            synchronized(forwards) { forwards[token] = Forward(proxy, SystemClock.elapsedRealtime() + ttlMillis) }
+            synchronized(forwards) { forwards[uri] = Forward(proxy, SystemClock.elapsedRealtime() + ttlMillis) }
             val appContext = context.applicationContext
             // The handler's clock stops in deep sleep; forwardProxy checks the expiry on every open anyway.
             expiry.postDelayed({ releaseForward(appContext, uri) }, ttlMillis)
@@ -61,10 +62,9 @@ class FileProviderProxy : FileProvider() {
 
         internal fun forwardProxy(uri: Uri, now: Long = SystemClock.elapsedRealtime()): UriForwardProxy? =
             synchronized(forwards) {
-                val token = token(uri) ?: return null
-                val forward = forwards[token] ?: return null
+                val forward = forwards[uri] ?: return null
                 if (forward.expiresAt > now) return forward.proxy
-                forwards.remove(token)
+                forwards.remove(uri)
                 forward.proxy.close()
                 null
             }
@@ -72,10 +72,8 @@ class FileProviderProxy : FileProvider() {
         // Stops forwarding [uri] and revokes any read grant made for it.
         @JvmStatic
         fun releaseForward(context: Context, uri: Uri) {
-            token(uri)?.let { synchronized(forwards) { forwards.remove(it) } }?.proxy?.close()
+            synchronized(forwards) { forwards.remove(uri) }?.proxy?.close()
             context.revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-
-        private fun token(uri: Uri): String? = uri.lastPathSegment?.substringBefore('.')
     }
 }
