@@ -87,6 +87,7 @@ import xyz.serenitty.silo.backup.BackupStatus
 import xyz.serenitty.silo.backup.ImportPlan
 import xyz.serenitty.silo.backup.ImportResult
 import xyz.serenitty.silo.backup.ProfileConfig
+import xyz.serenitty.silo.backup.SETTING_LABELS
 import xyz.serenitty.silo.backup.Sharing
 import xyz.serenitty.silo.backup.passwordStrength
 import xyz.serenitty.silo.backup.readAtMost
@@ -665,20 +666,15 @@ private val SHARING_LABELS = mapOf(
     Sharing.CONTACT_SEARCH to R.string.backup_share_contacts,
     Sharing.INTERACTION to R.string.backup_share_interaction,
     Sharing.WIDGETS to R.string.backup_share_widgets,
-)
-
-private val SETTING_LABELS = mapOf(
-    LocalStorageManager.PREF_CROSS_PROFILE_FILE_CHOOSER to R.string.settings_cross_profile_file_chooser,
-    LocalStorageManager.PREF_CROSS_PROFILE_PICKING to R.string.settings_cross_profile_picking,
-    LocalStorageManager.PREF_BLOCK_CONTACTS_SEARCHING to R.string.settings_block_contacts_searching,
-    LocalStorageManager.PREF_AUTO_FREEZE_SERVICE to R.string.settings_auto_freeze_service,
-    LocalStorageManager.PREF_DONT_FREEZE_FOREGROUND to R.string.settings_dont_freeze_foreground,
-    LocalStorageManager.PREF_AUTO_FREEZE_DELAY to R.string.settings_auto_freeze_delay,
+    Sharing.LINKS to R.string.backup_share_links,
+    Sharing.CALENDAR to R.string.backup_share_calendar,
+    Sharing.PROTECTION to R.string.backup_share_protection,
 )
 
 @Composable
 private fun settingValue(key: String, value: JsonPrimitive?): String = when {
     value == null -> stringResource(R.string.backup_value_unknown)
+    value.isString -> value.content.replace(",", ", ").ifEmpty { stringResource(R.string.backup_value_none) }
     key == LocalStorageManager.PREF_AUTO_FREEZE_DELAY -> stringResource(R.string.format_minutes, value.int / 60)
     else -> stringResource(if (value.boolean) R.string.on else R.string.off)
 }

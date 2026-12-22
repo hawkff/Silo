@@ -47,10 +47,13 @@ import xyz.serenitty.silo.util.SettingsManager
 import xyz.serenitty.silo.util.Utility
 import xyz.serenitty.silo.util.WorkSecurity
 import xyz.serenitty.silo.util.declaredSize
+import xyz.serenitty.silo.util.isArchivedApk
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.util.UUID
+import java.util.zip.ZipInputStream
 
 // DummyActivity does nothing about presenting any UI
 // It is a wrapper over various different operations
@@ -580,9 +583,10 @@ class DummyActivity : Activity() {
                                   session: PackageInstaller.Session, callback: (written: Boolean) -> Unit) {
         val uris = listOf(baseUri) + splitApks.orEmpty().map { Uri.fromFile(File(it)) }
 
+        val archive = request.intent.getBooleanExtra("apk_archive", false)
         val application = applicationContext
         Thread {
-            val written = writeApks(application.contentResolver, uris, session) { request.copySource = it }
+            val written = writeApks(application.contentResolver, uris, session, archive) { request.copySource = it }
             ContextCompat.getMainExecutor(application).execute { callback(written) }
         }.start()
     }
@@ -989,6 +993,10 @@ class DummyActivity : Activity() {
             stop.run()
         }
 
+        // Bounds what a crafted archive can unpack.
+        private const val MAX_ARCHIVE_APKS = 200
+        private const val MAX_ARCHIVE_BYTES = 4L shl 30
+
         private const val REQUEST_UNINSTALL_PACKAGE = 1
         private const val REQUEST_PERMISSION_EXTERNAL_STORAGE = 2
         private const val REQUEST_PERMISSION_POST_NOTIFICATIONS = 3
@@ -1046,12 +1054,13 @@ class DummyActivity : Activity() {
         // Writes and syncs every APK. False if any of them fails, is empty, or differs from a size its descriptor
         // or its provider reports; the session must then not be committed.
         internal fun writeApks(
-            resolver: ContentResolver, uris: List<Uri>, session: PackageInstaller.Session,
+            resolver: ContentResolver, uris: List<Uri>, session: PackageInstaller.Session, archive: Boolean = false,
             onSource: (Closeable?) -> Unit = {},
         ): Boolean =
             try {
                 uris.all { uri ->
                     checkNotNull(resolver.openAssetFileDescriptor(uri, "r")).also(onSource).use { source ->
+                        if (archive) return@use writeArchive(source.createInputStream(), session)
                         // The descriptor's length is its file size when undeclared; a forwarded APK's
                         // provider also reports the size the other profile declared for it.
                         val length = source.length
@@ -1073,6 +1082,30 @@ class DummyActivity : Activity() {
             } finally {
                 onSource(null)
             }
+
+        // Copies every APK of an archive. Android commits them only together, as one app with one signature.
+        private fun writeArchive(input: InputStream, session: PackageInstaller.Session): Boolean {
+            var apks = 0
+            var left = MAX_ARCHIVE_BYTES
+            ZipInputStream(input.buffered()).use { zip ->
+                for (entry in generateSequence { zip.nextEntry }) {
+                    if (!isArchivedApk(entry.name)) continue
+                    if (++apks > MAX_ARCHIVE_APKS) return false
+                    session.openWrite(UUID.randomUUID().toString(), 0, -1).use { output ->
+                        val buffer = ByteArray(65536)
+                        while (true) {
+                            val count = zip.read(buffer)
+                            if (count < 0) break
+                            left -= count
+                            if (left < 0) return false
+                            output.write(buffer, 0, count)
+                        }
+                        session.fsync(output)
+                    }
+                }
+            }
+            return apks > 0
+        }
 
         internal fun isInstallerCallback(intent: Intent, expectedId: Uri?): Boolean =
             expectedId != null && expectedId == intent.data && PACKAGEINSTALLER_CALLBACK == intent.action

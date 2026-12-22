@@ -1,6 +1,7 @@
 package xyz.serenitty.silo.backup
 
 import android.app.ActivityManager
+import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -23,8 +24,29 @@ import xyz.serenitty.silo.util.SettingsManager
 import xyz.serenitty.silo.util.Utility
 import kotlin.coroutines.resume
 
-/** Cross-profile sharing an import can widen. Each one the import would widen needs its own opt-in. */
-enum class Sharing { FILE_SHUTTLE, PICKER, CONTACT_SEARCH, INTERACTION, WIDGETS }
+/** What an import can widen: sharing between profiles, or what [PROTECTION] keeps out. Each one needs its own opt-in. */
+enum class Sharing { FILE_SHUTTLE, PICKER, CONTACT_SEARCH, INTERACTION, WIDGETS, LINKS, CALENDAR, PROTECTION }
+
+/** The name of each setting a backup holds. */
+internal val SETTING_LABELS = mapOf(
+    LocalStorageManager.PREF_CROSS_PROFILE_FILE_CHOOSER to R.string.settings_cross_profile_file_chooser,
+    LocalStorageManager.PREF_CROSS_PROFILE_PICKING to R.string.settings_cross_profile_picking,
+    LocalStorageManager.PREF_BLOCK_CONTACTS_SEARCHING to R.string.settings_block_contacts_searching,
+    LocalStorageManager.PREF_AUTO_FREEZE_SERVICE to R.string.settings_auto_freeze_service,
+    LocalStorageManager.PREF_DONT_FREEZE_FOREGROUND to R.string.settings_dont_freeze_foreground,
+    LocalStorageManager.PREF_AUTO_FREEZE_DELAY to R.string.settings_auto_freeze_delay,
+    "work_block_screenshots" to R.string.work_security_screen_capture,
+    "work_block_copy" to R.string.work_security_copy,
+    "work_block_debugging" to R.string.work_security_debugging,
+    WorkSetting.UNKNOWN_SOURCES to R.string.work_security_unknown_sources,
+    "work_links_to_personal" to R.string.links_work_to_personal,
+    "personal_links_to_work" to R.string.links_personal_to_work,
+    WorkSetting.PERMISSION_AUTO_DENY to R.string.backup_permission_auto_deny,
+    WorkSetting.PERMISSION_WATCHER to R.string.permission_watcher,
+    WorkSetting.VPN to R.string.always_on_vpn,
+    WorkSetting.VPN_LOCKDOWN to R.string.always_on_vpn_lockdown,
+    WorkSetting.CALENDAR to R.string.work_calendar,
+)
 
 /** A setting the import changes; [from] is null when the current value cannot be confirmed. */
 data class SettingChange(val key: String, val from: JsonPrimitive?, val to: JsonPrimitive)
@@ -59,6 +81,11 @@ private fun SettingChange.widening(): Sharing? = when (key) {
     LocalStorageManager.PREF_CROSS_PROFILE_FILE_CHOOSER -> Sharing.FILE_SHUTTLE.takeIf { to.boolean }
     LocalStorageManager.PREF_CROSS_PROFILE_PICKING -> Sharing.PICKER.takeIf { to.boolean }
     LocalStorageManager.PREF_BLOCK_CONTACTS_SEARCHING -> Sharing.CONTACT_SEARCH.takeUnless { to.boolean }
+    in WorkSetting.LINKS -> Sharing.LINKS.takeIf { to.boolean }
+    WorkSetting.CALENDAR -> Sharing.CALENDAR.takeUnless { from != null && WorkSetting.packages(from).containsAll(WorkSetting.packages(to)) }
+    // The app gets all of Work's traffic, so even a first one needs the user's choice.
+    WorkSetting.VPN -> Sharing.PROTECTION
+    in WorkSetting.KEYS -> Sharing.PROTECTION.takeUnless { to.boolean }
     else -> null
 }
 
@@ -108,7 +135,7 @@ class ProfileConfig(private val context: Context, private val workService: IShel
             .mapTo(LinkedHashSet()) { it.packageName }
         ImportPlan(
             payload = payload,
-            settingChanges = payload.settings.mapNotNull { (key, value) ->
+            settingChanges = payload.settings.filterKeys { !settings.isolated || it !in WorkSetting.KEYS }.mapNotNull { (key, value) ->
                 SettingChange(key, current[key], value).takeIf { it.from != value }
             },
             autoFreezeAdded = (wantedAutoFreeze - autoFreeze).toList(),
@@ -141,6 +168,9 @@ class ProfileConfig(private val context: Context, private val workService: IShel
             }
             applySetting(change.key, change.to, notApplied)
         }
+        // Strict isolation holds its own copy of these and restores it later.
+        if (settings.isolated && payload.settings.keys.any { it in WorkSetting.KEYS }) notApplied += R.string.strict_isolation_locked
+        applyVpn(plan.settingChanges.filter { it.widening().let { sharing -> sharing == null || sharing in allowed } }, notApplied)
 
         storage.setStringList(LocalStorageManager.PREF_AUTO_FREEZE_LIST_WORK_PROFILE,
             payload.workApps.filter { it.autoFreeze }.map { it.packageName }.toTypedArray())
@@ -182,7 +212,27 @@ class ProfileConfig(private val context: Context, private val workService: IShel
             }
         }
 
-        return ImportResult(notApplied.toList(), payload.workApps.filter { it.packageName !in installed })
+        val missing = payload.workApps.filter { it.packageName !in installed }
+        if (plan.settingChanges.any { it.key == WorkSetting.UNKNOWN_SOURCES && it.to.boolean }) {
+            val label = SETTING_LABELS.getValue(WorkSetting.UNKNOWN_SOURCES)
+            // On, it would stop Silo from cloning the missing apps it offers next.
+            if (missing.isNotEmpty()) notApplied += label
+            else attempt(label, notApplied) { workService.setWorkSecurityRestriction(IShelterService.WORK_SECURITY_UNKNOWN_SOURCES, true) }
+        }
+        return ImportResult(notApplied.toList(), missing)
+    }
+
+    // The app and its lockdown go to Android together. A part the user didn't allow keeps its current value.
+    private fun applyVpn(changes: List<SettingChange>, notApplied: MutableSet<Int>) {
+        val app = changes.firstOrNull { it.key == WorkSetting.VPN }
+        val lockdown = changes.firstOrNull { it.key == WorkSetting.VPN_LOCKDOWN }
+        if (app == null && lockdown == null) return
+        attempt(R.string.always_on_vpn, notApplied) {
+            val packageName = if (app != null) app.to.content.ifEmpty { null } else workService.alwaysOnVpnPackage
+            // Lockdown means nothing without an app.
+            if (app == null && packageName == null) return@attempt true
+            workService.setAlwaysOnVpn(packageName, lockdown?.to?.boolean ?: (workService.alwaysOnVpnLockdown == IShelterService.VPN_LOCKDOWN_ON))
+        }
     }
 
     private suspend fun applySetting(key: String, value: JsonPrimitive, notApplied: MutableSet<Int>) {
@@ -216,7 +266,41 @@ class ProfileConfig(private val context: Context, private val workService: IShel
                 settings.autoFreezeDelay = value.int
                 true
             }
+            // Applied last, after the missing apps are known, and together.
+            WorkSetting.VPN, WorkSetting.VPN_LOCKDOWN -> Unit
+            in WorkSetting.KEYS -> if (key != WorkSetting.UNKNOWN_SOURCES || !value.boolean) {
+                attempt(SETTING_LABELS.getValue(key), notApplied) { applyWorkSetting(key, value) }
+            }
         }
+    }
+
+    private fun applyWorkSetting(key: String, value: JsonPrimitive): Boolean = when (key) {
+        WorkSetting.PERMISSION_WATCHER -> workService.setPermissionWatcherEnabled(value.boolean)
+        WorkSetting.CALENDAR -> workService.setCrossProfileCalendarPackages(WorkSetting.packages(value))
+        WorkSetting.PERMISSION_AUTO_DENY -> workService.setPermissionPolicy(
+            if (value.boolean) DevicePolicyManager.PERMISSION_POLICY_AUTO_DENY else DevicePolicyManager.PERMISSION_POLICY_PROMPT)
+        in WorkSetting.LINKS -> settings.changeLinks(workService, WorkSetting.LINKS.getValue(key), value.boolean)
+        else -> workService.setWorkSecurityRestriction(WorkSetting.RESTRICTIONS.getValue(key), value.boolean)
+    }
+
+    /** Work's own settings. Strict isolation replaces them for a while, so they are left out then. */
+    private fun workSettings(): Map<String, JsonPrimitive> = buildMap {
+        if (settings.isolated || workService.isolationState != IShelterService.ISOLATION_OFF) return@buildMap
+        val restrictions = workService.workSecurityRestrictions
+        for ((key, flag) in WorkSetting.RESTRICTIONS) put(key, JsonPrimitive(restrictions and flag != 0))
+        val links = workService.crossProfileLinks
+        for ((key, link) in WorkSetting.LINKS) put(key, JsonPrimitive(links and link != 0))
+        put(WorkSetting.PERMISSION_AUTO_DENY,
+            JsonPrimitive(workService.permissionPolicy == DevicePolicyManager.PERMISSION_POLICY_AUTO_DENY))
+        put(WorkSetting.PERMISSION_WATCHER,
+            JsonPrimitive(workService.permissionWatcherState != IShelterService.PERMISSION_WATCHER_OFF))
+        put(WorkSetting.VPN, JsonPrimitive(workService.alwaysOnVpnPackage.orEmpty()))
+        val lockdown = workService.alwaysOnVpnLockdown
+        if (lockdown != IShelterService.VPN_LOCKDOWN_UNKNOWN) {
+            put(WorkSetting.VPN_LOCKDOWN, JsonPrimitive(lockdown == IShelterService.VPN_LOCKDOWN_ON))
+        }
+        // Null lets every app read it, which Silo never sets.
+        workService.crossProfileCalendarPackages?.let { put(WorkSetting.CALENDAR, JsonPrimitive(it.sorted().joinToString(","))) }
     }
 
     // The work profile applies a File Shuttle update in its own activity; only its read-back counts.
@@ -252,6 +336,7 @@ class ProfileConfig(private val context: Context, private val workService: IShel
         put(LocalStorageManager.PREF_AUTO_FREEZE_SERVICE, JsonPrimitive(settings.autoFreezeServiceEnabled))
         put(LocalStorageManager.PREF_DONT_FREEZE_FOREGROUND, JsonPrimitive(settings.skipForegroundEnabled))
         put(LocalStorageManager.PREF_AUTO_FREEZE_DELAY, JsonPrimitive(settings.autoFreezeDelay))
+        putAll(workSettings())
     }
 
     private fun autoFreezeList(): Set<String> =

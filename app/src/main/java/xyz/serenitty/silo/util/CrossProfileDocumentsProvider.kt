@@ -131,11 +131,14 @@ class CrossProfileDocumentsProvider : DocumentsProvider() {
         result.setNotificationUri(appContext.contentResolver,
             DocumentsContract.buildDocumentUri(AUTHORITY, parentDocumentId))
         try {
-            var offset = 0
+            var last: String? = null
             while (true) {
-                val page = service.loadFiles(parentDocumentId, offset) ?: return result
-                for (file in page) includeFile(result, file as Map<*, *>)
-                offset += FileShuttleService.PAGE_FILES
+                val page = service.loadFiles(parentDocumentId, last) ?: return result
+                for (file in page) {
+                    includeFile(result, file as Map<*, *>)
+                    last = file[DocumentsContract.Document.COLUMN_DISPLAY_NAME] as String
+                }
+                requireEnabled()
             }
         } catch (e: RemoteException) {
             return null
@@ -181,6 +184,17 @@ class CrossProfileDocumentsProvider : DocumentsProvider() {
         } catch (e: RemoteException) {
             throw FileNotFoundException("File Shuttle service disconnected")
         }
+    }
+
+    override fun renameDocument(documentId: String, displayName: String): String? {
+        val service = ensureServiceBound()
+        val (renamed, parent) = try {
+            service.renameFile(documentId, displayName)
+        } catch (e: RemoteException) {
+            null
+        } ?: throw FileNotFoundException("Could not rename document")
+        appContext.contentResolver.notifyChange(DocumentsContract.buildDocumentUri(AUTHORITY, parent), null)
+        return renamed.takeIf { it != documentId }
     }
 
     override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean {

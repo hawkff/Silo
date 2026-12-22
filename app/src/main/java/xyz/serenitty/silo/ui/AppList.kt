@@ -150,7 +150,7 @@ fun AppList(
         }
     }
     list.menu?.let { AppMenuSheet(list, it, hazeState, onOpenPermissions) }
-    list.miuiCloneWarning?.let { app ->
+    list.miuiCloneWarning?.let { apps ->
         SiloDialog(
             hazeState,
             title = null,
@@ -158,7 +158,7 @@ fun AppList(
             dismissLabel = stringResource(android.R.string.ok),
             onDismiss = { list.miuiCloneWarning = null },
             confirmLabel = stringResource(R.string.continue_anyway),
-            onConfirm = { list.cloneAnyway(app) },
+            onConfirm = { list.cloneAnyway(apps) },
         )
     }
 }
@@ -183,9 +183,9 @@ private fun AppRow(list: AppListState, app: ApplicationInfoWrapper, defaultIcon:
             .background(background)
             .combinedClickable(
                 onClickLabel = if (list.selecting) null else stringResource(R.string.app_actions),
-                onLongClickLabel = if (list.work && !list.selecting) stringResource(R.string.select) else null,
+                onLongClickLabel = if (!list.selecting) stringResource(R.string.select) else null,
                 onClick = { if (list.selecting) list.toggleSelection(app) else list.openMenu(app) },
-                onLongClick = if (list.work) ({ list.startSelection(app) }) else null,
+                onLongClick = { list.startSelection(app) },
             )
             .semantics { if (list.selecting) selected = order > 0 }
             .heightIn(min = 72.dp)

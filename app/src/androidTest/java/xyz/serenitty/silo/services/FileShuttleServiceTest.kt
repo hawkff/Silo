@@ -126,6 +126,12 @@ class FileShuttleServiceTest {
 
             val flags = shuttle.loadFileMeta(note)!![Document.COLUMN_FLAGS] as Int
             assertTrue(flags and Document.FLAG_SUPPORTS_WRITE != 0)
+            // A taken name gets a number, and a rename never replaces another file.
+            assertEquals("$dir/note (1).txt", shuttle.createFile(dir, "text/plain", "note.txt"))
+            assertEquals("$dir/scan.jpeg", shuttle.createFile(dir, "image/jpeg", "scan.jpeg"))
+            assertNull(shuttle.renameFile("$dir/note (1).txt", "note.txt"))
+            assertEquals(listOf("$dir/renamed.txt", dir), shuttle.renameFile("$dir/note (1).txt", "renamed.txt")!!.toList())
+            assertNull(shuttle.loadFileMeta("$dir/note (1).txt"))
             assertNotNull(shuttle.deleteFile(note))
             assertNull(shuttle.loadFileMeta(note))
         } finally {
@@ -142,10 +148,16 @@ class FileShuttleServiceTest {
         try {
             val names = (0..FileShuttleService.PAGE_FILES).map { "file$it" }.onEach { assertTrue(File(dir, it).createNewFile()) }
             val shuttle = IFileShuttleService.Stub.asInterface(binder)
-            val pages = generateSequence(0) { it + FileShuttleService.PAGE_FILES }
-                .map { shuttle.loadFiles(dir.path, it) }.takeWhile { it != null }.toList()
-            assertEquals(listOf(FileShuttleService.PAGE_FILES, 1), pages.map { it.size })
-            assertEquals(names.toSet(), pages.flatten().map { (it as Map<*, *>)[Document.COLUMN_DISPLAY_NAME] }.toSet())
+            fun page(after: String?) = shuttle.loadFiles(dir.path, after)
+                ?.map { (it as Map<*, *>)[Document.COLUMN_DISPLAY_NAME] as String }
+            val first = page(null)!!
+            assertEquals(FileShuttleService.PAGE_FILES, first.size)
+            // A file that appears or goes between pages neither repeats nor hides the others.
+            assertTrue(File(dir, "a-new").createNewFile())
+            assertTrue(File(dir, first[1]).delete())
+            val second = page(first.last())!!
+            assertEquals(names.sorted(), first + second)
+            assertNull(page(second.last()))
         } finally {
             dir.deleteRecursively()
         }

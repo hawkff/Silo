@@ -153,6 +153,7 @@ class ShelterService : Service() {
             // DummyActivity is expected to release the Fd after finishing
             val forward = FileProviderProxy.registerForward(this@ShelterService, uri, "apk")
             intent.putExtra("direct_install_apk", forward)
+            intent.putExtra("apk_archive", uri.archive)
             if (!startInDummyActivity(intent, callback)) {
                 FileProviderProxy.releaseForward(this@ShelterService, forward)
                 throw IllegalStateException("Could not start the installer")

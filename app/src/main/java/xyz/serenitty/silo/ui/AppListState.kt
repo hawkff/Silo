@@ -30,6 +30,7 @@ import xyz.serenitty.silo.util.ApplicationInfoWrapper
 import xyz.serenitty.silo.util.LocalStorageManager
 import xyz.serenitty.silo.util.Utility
 import java.lang.ref.WeakReference
+import kotlin.concurrent.thread
 
 enum class AppAction {
     CLONE, UNFREEZE, FREEZE, LAUNCH, ALLOW_WIDGETS, ALLOW_INTERACTION, AUTO_FREEZE, REFREEZE_NOTIFICATION,
@@ -68,7 +69,8 @@ class AppListState(
     var refreshErrorPaused by mutableStateOf(false)
         private set
     var menu by mutableStateOf<AppMenu?>(null)
-    var miuiCloneWarning by mutableStateOf<ApplicationInfoWrapper?>(null)
+    /** Apps to clone once the user has read the MIUI warning. */
+    var miuiCloneWarning by mutableStateOf<List<ApplicationInfoWrapper>?>(null)
     var selecting by mutableStateOf(false)
         private set
 
@@ -102,6 +104,7 @@ class AppListState(
         if (active) {
             ACTIVE.add(this)
             refresh()
+            if (!work) cloneNext()
         } else {
             ACTIVE.remove(this)
             stopRefresh()
@@ -228,9 +231,9 @@ class AppListState(
         }
     }
 
-    // Multi-select exists in the work list, for shortcuts that unfreeze several apps.
+    // Work: freeze, mark or make a shortcut for several apps. Personal: clone them.
     fun startSelection(app: ApplicationInfoWrapper) {
-        if (!work || !active || selecting || !workPolicyLoaded || !isServiceAlive(service)) return
+        if (!active || selecting || !canAct(app)) return
         selecting = true
         selection.add(app)
     }
@@ -255,13 +258,62 @@ class AppListState(
         }
     }
 
-    fun createSelectionShortcut() {
+    /** What the menu offers for the selected apps. */
+    fun selectionItems(): List<AppMenuItem> = if (work) listOf(
+        AppMenuItem(AppAction.FREEZE, R.string.freeze_app),
+        AppMenuItem(AppAction.UNFREEZE, R.string.unfreeze_app),
+        AppMenuItem(AppAction.AUTO_FREEZE, R.string.auto_freeze, selection.all { isMarked(it) }),
+        AppMenuItem(AppAction.CREATE_SHORTCUT, R.string.create_unfreeze_shortcut),
+    ) else listOf(AppMenuItem(AppAction.CLONE, R.string.clone_to_work_profile))
+
+    fun performOnSelection(item: AppMenuItem) {
         val apps = selection.toList()
-        if (!active || apps.isEmpty()) return
-        // The shortcut launches the first app after unfreezing all the others,
-        // which helps apps that depend on each other.
-        loadIconAndAddUnfreezeShortcut(apps[0], apps)
+        val service = service
+        if (!active || apps.isEmpty() || service == null) return
+        when (item.action) {
+            AppAction.FREEZE, AppAction.UNFREEZE -> freezeInBackground(service, apps, item.action == AppAction.FREEZE)
+            AppAction.AUTO_FREEZE -> mark(apps, item.checked != true)
+            AppAction.CLONE -> clone(apps)
+            // The shortcut launches the first app after unfreezing all the others,
+            // which helps apps that depend on each other.
+            else -> loadIconAndAddUnfreezeShortcut(apps[0], apps)
+        }
         cancelSelection()
+    }
+
+    private fun freezeInBackground(service: IShelterService, apps: List<ApplicationInfoWrapper>, freeze: Boolean) {
+        val app = context.applicationContext
+        thread {
+            val refused = apps.filterNot {
+                try {
+                    if (freeze) service.freezeApp(it) else service.unfreezeApp(it)
+                } catch (e: Exception) {
+                    false
+                }
+            }
+            MAIN.post {
+                val message = if (refused.isEmpty()) {
+                    app.resources.getQuantityString(if (freeze) R.plurals.freeze_selection_done else R.plurals.unfreeze_selection_done,
+                        apps.size, apps.size)
+                } else {
+                    app.getString(R.string.freeze_selection_refused, refused.joinToString { it.displayLabel })
+                }
+                Toast.makeText(app, message, Toast.LENGTH_LONG).show()
+                refreshActive()
+            }
+        }
+    }
+
+    private fun isMarked(app: ApplicationInfoWrapper) =
+        storage.stringListContains(LocalStorageManager.PREF_AUTO_FREEZE_LIST_WORK_PROFILE, app.packageName)
+
+    private fun mark(apps: List<ApplicationInfoWrapper>, marked: Boolean) {
+        val list = LocalStorageManager.PREF_AUTO_FREEZE_LIST_WORK_PROFILE
+        // Android can't freeze its framework package.
+        val names = apps.map { it.packageName } - FRAMEWORK_PACKAGE
+        val others = storage.getStringList(list).toList() - names.toSet()
+        storage.setStringList(list, (if (marked) others + names else others).toTypedArray())
+        backups.onSettingsChanged(connection.workService)
     }
 
     private fun canAct(app: ApplicationInfoWrapper?) =
@@ -293,8 +345,7 @@ class AppListState(
             }
             // Show All lists the framework package "android", which cannot be frozen or backed up.
             if (app.packageName != FRAMEWORK_PACKAGE) {
-                items += AppMenuItem(AppAction.AUTO_FREEZE, R.string.auto_freeze,
-                    storage.stringListContains(LocalStorageManager.PREF_AUTO_FREEZE_LIST_WORK_PROFILE, app.packageName))
+                items += AppMenuItem(AppAction.AUTO_FREEZE, R.string.auto_freeze, isMarked(app))
             }
             try {
                 val setting = service.getRefreezeNotificationSetting(app.packageName)
@@ -325,12 +376,7 @@ class AppListState(
         val service = service!!
         val packageName = app.packageName
         when (item.action) {
-            AppAction.CLONE -> if (Utility.isMIUI && !app.isSystem) {
-                // MIUI can't clone non-system apps.
-                miuiCloneWarning = app
-            } else {
-                installOrUninstall(app, true)
-            }
+            AppAction.CLONE -> clone(listOf(app))
             AppAction.UNINSTALL -> installOrUninstall(app, false)
             AppAction.FREEZE, AppAction.UNFREEZE -> {
                 val freeze = item.action == AppAction.FREEZE
@@ -363,15 +409,7 @@ class AppListState(
             AppAction.CREATE_SHORTCUT -> loadIconAndAddUnfreezeShortcut(app, null)
             // The sheet opens the permissions screen itself.
             AppAction.PERMISSIONS -> Unit
-            AppAction.AUTO_FREEZE -> {
-                val list = LocalStorageManager.PREF_AUTO_FREEZE_LIST_WORK_PROFILE
-                if (storage.stringListContains(list, packageName)) {
-                    storage.removeFromStringList(list, packageName)
-                } else {
-                    storage.appendStringList(list, packageName)
-                }
-                backups.onSettingsChanged(connection.workService)
-            }
+            AppAction.AUTO_FREEZE -> mark(listOf(app), item.checked != true)
             AppAction.REFREEZE_NOTIFICATION -> {
                 val ok = try {
                     service.setRefreezeNotificationEnabled(packageName, item.checked != true)
@@ -424,17 +462,38 @@ class AppListState(
         false
     }
 
-    /** Continue the clone after the MIUI warning. */
-    fun cloneAnyway(app: ApplicationInfoWrapper) {
-        miuiCloneWarning = null
-        installOrUninstall(app, true)
+    private fun clone(apps: List<ApplicationInfoWrapper>) {
+        // MIUI can't clone non-system apps.
+        if (Utility.isMIUI && apps.any { !it.isSystem }) miuiCloneWarning = apps else cloneAnyway(apps)
     }
 
-    private fun installOrUninstall(app: ApplicationInfoWrapper, install: Boolean) {
+    /** Clones [apps], after the MIUI warning where there is one. */
+    fun cloneAnyway(apps: List<ApplicationInfoWrapper>) {
+        miuiCloneWarning = null
+        if (apps.size == 1) {
+            installOrUninstall(apps[0], true)
+            return
+        }
+        CLONES.clear()
+        CLONES.addAll(apps)
+        cloneNext()
+    }
+
+    // The other profile runs one installer at a time, and Android asks about each app. A list that comes back to the
+    // front, also after a rotation, goes on with the apps that are left.
+    private fun cloneNext() {
+        if (cloning || !active) return
+        val app = CLONES.removeFirstOrNull() ?: return
+        cloning = installOrUninstall(app, true, inQueue = true)
+        if (!cloning) CLONES.clear()
+    }
+
+    /** Whether the request was sent. */
+    private fun installOrUninstall(app: ApplicationInfoWrapper, install: Boolean, inQueue: Boolean = false): Boolean {
         val target = if (install) connection.service(!work) else service
         // A clone into Work or an uninstall from Work changes the work apps a backup lists.
         val workTarget = target.takeIf { install != work }
-        val callback = newInstallOrUninstallCallback(context.applicationContext, app, install, workTarget)
+        val callback = newInstallOrUninstallCallback(context.applicationContext, app, install, workTarget, inQueue)
         val sent = try {
             if (target == null || !isServiceAlive(target)) {
                 false
@@ -447,6 +506,7 @@ class AppListState(
             false
         }
         if (!sent) Toast.makeText(context, R.string.profile_unavailable, Toast.LENGTH_LONG).show()
+        return sent
     }
 
     private fun loadIconAndAddUnfreezeShortcut(app: ApplicationInfoWrapper, linkedApps: List<ApplicationInfoWrapper>?) {
@@ -526,13 +586,17 @@ class AppListState(
         // Lists on screen; main thread only.
         private val ACTIVE = LinkedHashSet<AppListState>()
 
+        // Selected apps still to clone to Work, and whether one is being cloned; main thread only.
+        private val CLONES = ArrayDeque<ApplicationInfoWrapper>()
+        private var cloning = false
+
         /** Reload the lists on screen and drop any snapshot that is still loading. */
         fun refreshActive() {
             for (list in ACTIVE.toList()) list.refresh(true)
         }
 
         private fun newInstallOrUninstallCallback(
-            context: Context, app: ApplicationInfoWrapper, install: Boolean, workService: IShelterService?,
+            context: Context, app: ApplicationInfoWrapper, install: Boolean, workService: IShelterService?, inQueue: Boolean,
         ) =
             object : InstallReply() {
                 override fun onResult(result: Int) {
@@ -554,6 +618,12 @@ class AppListState(
                         } else if (result == ShelterService.RESULT_CANNOT_INSTALL_SYSTEM_APP) {
                             Toast.makeText(context, if (install) R.string.clone_fail_system_app
                                 else R.string.uninstall_fail_system_app, Toast.LENGTH_SHORT).show()
+                        }
+                        if (inQueue) {
+                            cloning = false
+                            // Nothing says whether the installer is free again.
+                            if (result == ShelterService.RESULT_NOT_CONFIRMED) CLONES.clear()
+                            ACTIVE.firstOrNull { !it.work }?.cloneNext()
                         }
                     }
                 }

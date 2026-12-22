@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.0.5
+
+- Touch and hold an app to select several. In Work, freeze, unfreeze or mark
+  the selected apps with Auto freeze. In Personal, clone them to Work.
+- Install split APKs into Work from an .apks, .xapk or .apkm file. Silo
+  doesn't install extra data files (OBB) that some .xapk files contain.
+- Backups include Work profile security: restrictions, links, calendar access,
+  always-on VPN, the permission policy and the permission watcher. An import
+  loosens protection only where you check it.
+- File Shuttle can rename files and folders. A new file whose name is taken
+  gets a number instead of failing.
+- File Shuttle lists folders of any size and reports missing access at once.
+- App lists sort names without regard to letter case.
+
 ## 0.0.4
 
 - Strict isolation starts off. Turn it on in Work profile security to pause

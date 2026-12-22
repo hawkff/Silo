@@ -29,11 +29,14 @@ import xyz.serenitty.silo.util.AuthenticationUtility
 import xyz.serenitty.silo.util.FileProviderProxy
 import xyz.serenitty.silo.util.SettingsManager
 import xyz.serenitty.silo.util.UriForwardProxy
+import xyz.serenitty.silo.util.isApkArchive
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlin.concurrent.thread
 
 @RunWith(AndroidJUnit4::class)
@@ -309,13 +312,13 @@ class DummyActivityTest {
     }
 
     // Copies a forwarded APK into a session that is then dropped.
-    private fun writes(context: Context, apk: Uri): Boolean {
+    private fun writes(context: Context, apk: Uri, archive: Boolean = false): Boolean {
         val installer = context.packageManager.packageInstaller
         val id = installer.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
         try {
             installer.openSession(id).use { session ->
                 try {
-                    return DummyActivity.writeApks(context.contentResolver, listOf(apk), session)
+                    return DummyActivity.writeApks(context.contentResolver, listOf(apk), session, archive)
                 } finally {
                     session.abandon()
                 }
@@ -341,6 +344,26 @@ class DummyActivityTest {
         for (open in sources) for ((declaredSize, expected) in listOf(100L to false, 10L to true, -1L to true)) {
             assertEquals(expected, writes(context, forward(context, open(), declaredSize)))
         }
+    }
+
+    @Test
+    fun anArchiveIsCopiedOnlyWholeAndWithAnApkInIt() {
+        val context = InstrumentationRegistry.getTargetContext()
+        val file = File(context.cacheDir, "app.apks")
+        fun zip(vararg names: String) = ZipOutputStream(file.outputStream()).use { zip ->
+            for (name in names) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(ByteArray(100_000) { it.toByte() })
+            }
+        }
+        fun copied() = writes(context, forward(context, ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)), archive = true)
+        zip("icon.png", "base.apk", "split_config.en.apk")
+        assertEquals(true, file.inputStream().use(::isApkArchive))
+        assertTrue(copied())
+        file.writeBytes(file.readBytes().let { it.copyOf(it.size / 2) })
+        assertFalse(copied())
+        zip("icon.png", "splits/base-master.apk")
+        assertFalse(copied())
     }
 
     @Test
