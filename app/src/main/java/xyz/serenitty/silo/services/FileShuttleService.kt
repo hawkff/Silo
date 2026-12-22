@@ -51,19 +51,20 @@ class FileShuttleService : Service() {
             resetSuicideTask()
         }
 
-        override fun loadFiles(path: String?, offset: Int): List<Map<String, Serializable>>? {
+        override fun loadFiles(path: String?, after: String?): List<Map<String, Serializable>>? {
             resetSuicideTask()
             val storage = storagePath()
-            val page = storage.resolve(path).listFiles().orEmpty().sorted().drop(offset).take(PAGE_FILES)
-            if (page.isEmpty()) return null
-            return page.mapNotNull { child ->
-                val file = try {
-                    storage.resolve(child.path)
-                } catch (e: SecurityException) {
-                    return@mapNotNull null
-                }
-                fileMeta(file, storage)
-            }
+            // After a name, not a position, so files that come and go between pages don't shift the others.
+            return storage.resolve(path).listFiles().orEmpty().sortedBy { it.name }.asSequence()
+                .filter { after == null || it.name > after }
+                .mapNotNull { child ->
+                    val file = try {
+                        storage.resolve(child.path)
+                    } catch (e: SecurityException) {
+                        return@mapNotNull null
+                    }
+                    fileMeta(file, storage)
+                }.take(PAGE_FILES).toList().ifEmpty { null }
         }
 
         // Null for a missing file, so the provider does not report stale metadata.
@@ -119,17 +120,19 @@ class FileShuttleService : Service() {
 
             // Append extension for files if a MIME type is specified
             if (mimeType != null && !isDirectory && mimeType != "application/octet-stream") {
-                MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)?.let { extension ->
-                    if (!name.endsWith(".$extension")) name += ".$extension"
-                }
+                val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
+                // One type can have several extensions, such as jpg and jpeg.
+                if (extension != null && mimeTypeOf(name) != mimeType) name += ".$extension"
             }
 
-            val f = storage.resolve(File(parent, name).path)
-            try {
-                if ((isDirectory && !f.mkdir()) || (!isDirectory && !f.createNewFile())) return null
+            val f = try {
+                (0..MAX_NAME_NUMBER).firstNotNullOfOrNull { number ->
+                    storage.resolve(File(parent, FileShuttlePath.numbered(name, number, isDirectory)).path)
+                        .takeIf { if (isDirectory) it.mkdir() else it.createNewFile() }
+                }
             } catch (e: IOException) {
-                return null
-            }
+                null
+            } ?: return null
 
             notifyMediaScannerIfNecessary(f, mimeType)
             return f.absolutePath
@@ -138,8 +141,32 @@ class FileShuttleService : Service() {
         override fun deleteFile(path: String?): String? {
             resetSuicideTask()
             val storage = storagePath()
-            val f = storage.resolveForDeletion(path)
+            val f = storage.resolveBelowRoot(path)
             return if (f.delete()) storage.documentId(f.parentFile!!) else null
+        }
+
+        override fun renameFile(path: String?, displayName: String?): Array<String>? {
+            resetSuicideTask()
+            val storage = storagePath()
+            val f = storage.resolveBelowRoot(path)
+            FileShuttlePath.requireDisplayName(displayName)
+            val target = storage.resolve(File(f.parentFile, displayName!!).path)
+            // A name that differs only in case is the same file on Android's storage.
+            val sameFile = target.path.equals(f.path, ignoreCase = true)
+            val free = try {
+                // renameTo replaces a file, so an empty one reserves the name against other apps. It never replaces a
+                // folder that has anything in it.
+                sameFile || if (f.isDirectory) !target.exists() else target.createNewFile()
+            } catch (e: IOException) {
+                false
+            }
+            if (!free) return null
+            if (!f.renameTo(target)) {
+                if (!sameFile && !f.isDirectory) target.delete()
+                return null
+            }
+            for (file in listOf(f, target)) notifyMediaScannerIfNecessary(file, mimeTypeOf(file.path))
+            return arrayOf(storage.documentId(target), storage.documentId(target.parentFile!!))
         }
 
         override fun isChildOf(parentPath: String?, childPath: String?): Boolean = try {
@@ -170,7 +197,7 @@ class FileShuttleService : Service() {
     private fun storagePath() = FileShuttlePath(Environment.getExternalStorageDirectory())
 
     private fun mimeTypeOf(path: String): String? =
-        MimeTypeMap.getSingleton().getMimeTypeFromExtension(File(path).extension)
+        MimeTypeMap.getSingleton().getMimeTypeFromExtension(File(path).extension.lowercase())
 
     private fun fileMeta(file: File, storage: FileShuttlePath): Map<String, Serializable> {
         val isRoot = file == storage.root
@@ -180,7 +207,7 @@ class FileShuttleService : Service() {
         map[DocumentsContract.Document.COLUMN_SIZE] = file.length()
         map[DocumentsContract.Document.COLUMN_LAST_MODIFIED] = file.lastModified()
 
-        var flags = if (isRoot) 0 else DocumentsContract.Document.FLAG_SUPPORTS_DELETE
+        var flags = if (isRoot) 0 else DocumentsContract.Document.FLAG_SUPPORTS_DELETE or DocumentsContract.Document.FLAG_SUPPORTS_RENAME
         if (file.isDirectory) {
             map[DocumentsContract.Document.COLUMN_MIME_TYPE] = DocumentsContract.Document.MIME_TYPE_DIR
             flags = flags or DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE
@@ -254,5 +281,6 @@ class FileShuttleService : Service() {
     companion object {
         const val TIMEOUT = 10000L
         const val PAGE_FILES = 200
+        private const val MAX_NAME_NUMBER = 99
     }
 }

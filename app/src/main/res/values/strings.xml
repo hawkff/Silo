@@ -44,6 +44,15 @@
         <item quantity="one">%d app selected</item>
         <item quantity="other">%d apps selected</item>
     </plurals>
+    <plurals name="freeze_selection_done">
+        <item quantity="one">Froze %d app.</item>
+        <item quantity="other">Froze %d apps.</item>
+    </plurals>
+    <plurals name="unfreeze_selection_done">
+        <item quantity="one">Unfroze %d app.</item>
+        <item quantity="other">Unfroze %d apps.</item>
+    </plurals>
+    <string name="freeze_selection_refused">Couldn’t confirm the change to: %s. The list shows each app’s state.</string>
     <string name="app_list_empty">No apps to show</string>
     <string name="app_list_no_match">No apps match “%s”</string>
     <string name="app_actions">Show actions</string>
@@ -80,13 +89,15 @@
         <item quantity="one">Unfroze %1$d. Android kept %2$d app frozen; the Work tab shows each app’s state.</item>
         <item quantity="other">Unfroze %1$d. Android kept %2$d apps frozen; the Work tab shows each app’s state.</item>
     </plurals>
-    <string name="install_app_to_profile">Install APK in work profile</string>
+    <string name="install_app_to_profile">Install APK or split APKs in work profile</string>
     <string name="install_app_to_profile_success">App installed in the work profile.</string>
     <string name="install_in_progress">Another install is in progress. Try again when it finishes.</string>
     <string name="install_app_to_profile_waiting">Reconnecting to the work profile. Silo sends the APK once it’s back.</string>
     <string name="install_app_to_profile_unconfirmed">Couldn’t confirm that the work profile got the APK. If no install prompt appeared, choose the file again.</string>
     <string name="install_result_unconfirmed">Android didn’t confirm whether the install or uninstall finished. Check the app list before you try again.</string>
     <string name="request_busy">Silo is still finishing another request. Try again when it’s done.</string>
+    <string name="install_not_an_apk">Can’t install this file. Choose an APK, .apks, .xapk or .apkm file.</string>
+    <string name="install_archive_unknown_size">Silo can’t check that this file is complete. Save it on this device, then choose the copy.</string>
     <string name="install_app_to_profile_failed">Couldn’t send the APK to the work profile. Make sure the work profile is on, then choose the file again.</string>
     <string name="show_all">Show all apps</string>
     <string name="show_all_warning">Changing apps that this list normally hides can crash them or cause other problems. This option helps when a modified Android version leaves needed system apps turned off in the work profile. Continue at your own risk.</string>

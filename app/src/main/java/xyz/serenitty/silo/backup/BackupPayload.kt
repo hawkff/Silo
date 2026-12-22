@@ -4,8 +4,39 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
+import xyz.serenitty.silo.services.IShelterService
 import xyz.serenitty.silo.util.LocalStorageManager
 import xyz.serenitty.silo.util.SettingsManager
+
+/**
+ * Settings that Work's Android policies or Work's own storage hold, unlike the preferences the other keys name.
+ * An older Silo drops keys it doesn't know.
+ */
+internal object WorkSetting {
+    const val PERMISSION_AUTO_DENY = "work_permission_auto_deny"
+    const val PERMISSION_WATCHER = "work_permission_watcher"
+    /** A package name, or empty for none. */
+    const val VPN = "work_always_on_vpn"
+    const val VPN_LOCKDOWN = "work_vpn_lockdown"
+    /** Package names separated by commas. */
+    const val CALENDAR = "work_calendar_packages"
+    const val UNKNOWN_SOURCES = "work_block_unknown_sources"
+    const val PERSONAL_LINKS = "personal_links_to_work"
+
+    val RESTRICTIONS = mapOf(
+        "work_block_screenshots" to IShelterService.WORK_SECURITY_SCREEN_CAPTURE,
+        "work_block_copy" to IShelterService.WORK_SECURITY_CROSS_PROFILE_COPY,
+        "work_block_debugging" to IShelterService.WORK_SECURITY_DEBUGGING,
+        UNKNOWN_SOURCES to IShelterService.WORK_SECURITY_UNKNOWN_SOURCES,
+    )
+    val LINKS = mapOf(
+        "work_links_to_personal" to IShelterService.LINKS_WORK_TO_PERSONAL,
+        PERSONAL_LINKS to IShelterService.LINKS_PERSONAL_TO_WORK,
+    )
+    val KEYS = RESTRICTIONS.keys + LINKS.keys + PERMISSION_AUTO_DENY + PERMISSION_WATCHER + VPN + VPN_LOCKDOWN + CALENDAR
+
+    fun packages(value: JsonPrimitive): List<String> = value.content.split(',').filter { it.isNotEmpty() }
+}
 
 /** Exported configuration. Never holds the auth key, profile serial, owner state or any token. */
 @Serializable
@@ -13,7 +44,7 @@ data class BackupPayload(
     val schemaVersion: Int = SCHEMA_VERSION,
     val createdAt: Long,
     val appVersion: String,
-    /** Keys of [SETTING_VALIDATORS] to JSON booleans or integers. */
+    /** Keys of [SETTING_VALIDATORS] to JSON booleans, integers or package names. */
     val settings: Map<String, JsonPrimitive> = emptyMap(),
     val workApps: List<WorkApp> = emptyList(),
     val crossProfile: CrossProfileAllowlists = CrossProfileAllowlists(),
@@ -32,6 +63,9 @@ data class BackupPayload(
             LocalStorageManager.PREF_AUTO_FREEZE_DELAY to { value ->
                 !value.isString && value.intOrNull?.let { it in SettingsManager.AUTO_FREEZE_DELAY_SECONDS } == true
             },
+        ) + WorkSetting.KEYS.associateWith { isBoolean } + mapOf(
+            WorkSetting.VPN to { value -> value.isString && (value.content.isEmpty() || isPackageName(value.content)) },
+            WorkSetting.CALENDAR to { value -> value.isString && WorkSetting.packages(value).all(::isPackageName) },
         )
 
         private val PACKAGE_NAME = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")

@@ -56,12 +56,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import xyz.serenitty.silo.R
+import xyz.serenitty.silo.backup.AutomaticBackups
 import xyz.serenitty.silo.services.IShelterService
 import xyz.serenitty.silo.ui.theme.glassSource
 import xyz.serenitty.silo.util.ApplicationInfoWrapper
 import xyz.serenitty.silo.util.SettingsManager
 import xyz.serenitty.silo.util.StrictIsolation
-import xyz.serenitty.silo.util.Utility
 
 // AOSP Settings screens, not in the public SDK. Trusted credentials lists work certificates in their own group.
 // The work profile lock and "Use one lock" are under More security & privacy on Android 14 and later, and under
@@ -94,6 +94,7 @@ private class SecurityState(
     private val scope: CoroutineScope,
     private val onDisconnected: () -> Unit,
 ) {
+    private val backups = AutomaticBackups.get(context)
     private var disconnected = false
 
     /** Whether a call to the work profile is running. */
@@ -167,14 +168,7 @@ private class SecurityState(
 
     fun changeVpn(packageName: String?, lockdown: Boolean) = change { workService.setAlwaysOnVpn(packageName, lockdown) }
 
-    fun changeLinks(link: Int, enabled: Boolean) = change {
-        if (link != IShelterService.LINKS_PERSONAL_TO_WORK) return@change workService.setCrossProfileLinks(link, enabled)
-        // Off in Personal first, so a failure in Work can't leave Silo offering links to Work.
-        if (!enabled) Utility.setLinkActivityEnabled(context, false)
-        val applied = workService.setCrossProfileLinks(link, enabled)
-        if (enabled && applied) Utility.setLinkActivityEnabled(context, true)
-        applied && (!enabled || !isPersonalLinksSuspended(workService.crossProfileLinks))
-    }
+    fun changeLinks(link: Int, enabled: Boolean) = change { SettingsManager.getInstance().changeLinks(workService, link, enabled) }
 
     fun changeCalendar(packages: List<String>) = change { workService.setCrossProfileCalendarPackages(packages) }
 
@@ -182,11 +176,6 @@ private class SecurityState(
         val allowed = calendarApps?.map { it.packageName }.orEmpty()
         calendarChoices = call { personalCalendarApps() }?.filter { it.packageName !in allowed }
     }
-
-    // Chosen, but Silo's link screen is off here or Android doesn't forward its request to Work, for example while
-    // sharing into Work is restricted. The choice stays visible so it can be withdrawn.
-    private fun isPersonalLinksSuspended(workLinks: Int): Boolean = workLinks and IShelterService.LINKS_PERSONAL_TO_WORK != 0
-        && !(Utility.isLinkActivityEnabled(context) && Utility.hasProfileRoute(context, Intent(DummyActivity.OPEN_LINK_IN_WORK)))
 
     private fun personalApp(packageName: String): ApplicationInfoWrapper = try {
         ApplicationInfoWrapper(context.packageManager.getApplicationInfo(packageName, 0), context.packageManager)
@@ -208,13 +197,16 @@ private class SecurityState(
     fun changeWatcher(enabled: Boolean) = launch {
         // Turning it on takes a snapshot of every work app.
         if (call { workService.setPermissionWatcherEnabled(enabled) } == false) watcherNeedsNotifications = true
-        if (!disconnected) readNow()
+        if (disconnected) return@launch
+        backups.onSettingsChanged(workService)
+        readNow()
     }
 
     private fun change(apply: () -> Boolean) = launch {
         val applied = call(apply)
         if (disconnected) return@launch
         if (applied != true) Toast.makeText(context, R.string.work_security_not_applied, Toast.LENGTH_SHORT).show()
+        backups.onSettingsChanged(workService)
         readNow()
     }
 
@@ -256,7 +248,7 @@ private class SecurityState(
             val isolation = workService.isolationState
             val links = workService.crossProfileLinks
             SettingsManager.getInstance().applyPersonalIsolation(isolation != IShelterService.ISOLATION_OFF, links)
-            val personalLinksSuspended = isPersonalLinksSuspended(links)
+            val personalLinksSuspended = SettingsManager.getInstance().isPersonalLinksSuspended(links)
             val calendarApps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 workService.crossProfileCalendarPackages?.map(::personalApp)
             } else emptyList()

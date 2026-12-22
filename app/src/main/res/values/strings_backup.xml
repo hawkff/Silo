@@ -7,7 +7,7 @@
 
     <string name="backup_manual">Export and import</string>
     <string name="backup_export">Export</string>
-    <string name="backup_export_summary">Save Silo’s settings, work apps and their Auto freeze and notification choices to a file.</string>
+    <string name="backup_export_summary">Save Silo’s settings, Work profile security, work apps and their Auto freeze and notification choices to a file.</string>
     <string name="backup_import">Import</string>
     <string name="backup_import_summary">Restore from a backup file. You see what it contains before anything changes.</string>
 
@@ -79,23 +79,29 @@
         <item quantity="one">%d app allowed to show widgets in Personal</item>
         <item quantity="other">%d apps allowed to show widgets in Personal</item>
     </plurals>
-    <string name="backup_preview_replace">Importing replaces Silo’s current settings, the Auto freeze list, freeze notifications and the cross-profile allowlists. Sharing between profiles widens only where you check it below. Apps aren’t installed or removed without asking.</string>
+    <string name="backup_preview_replace">Importing replaces Silo’s current settings, Work profile security, the Auto freeze list, freeze notifications and the cross-profile allowlists. Sharing widens and protection loosens only where you check it below. Apps aren’t installed or removed without asking.</string>
     <string name="backup_preview_changes">Changes:</string>
     <string name="backup_preview_change">%1$s: %2$s → %3$s</string>
     <string name="backup_preview_add">%1$s: add %2$s</string>
     <string name="backup_preview_remove">%1$s: remove %2$s</string>
     <string name="backup_preview_not_installed">Not granted, because these apps aren’t installed in Work: %s</string>
     <string name="backup_value_unknown">unknown</string>
-    <string name="backup_preview_sharing">This backup widens sharing between profiles. Each item stays as it is unless you check it:</string>
+    <string name="backup_value_none">none</string>
+    <string name="backup_permission_auto_deny">Deny new permission requests in Work</string>
+    <string name="backup_preview_sharing">This backup widens sharing between profiles or loosens protection in Work. Each item stays as it is unless you check it:</string>
     <string name="backup_share_file_shuttle">Turn on File Shuttle</string>
     <string name="backup_share_picker">Turn on cross-profile picking</string>
     <string name="backup_share_contacts">Let personal apps search work contacts</string>
     <string name="backup_share_interaction">Allow cross-profile interaction for the apps listed above</string>
     <string name="backup_share_widgets">Allow widgets in Personal for the apps listed above</string>
+    <string name="backup_share_links">Open web links across profiles as listed above</string>
+    <string name="backup_share_calendar">Let the apps listed above read work calendar events</string>
+    <string name="backup_share_vpn">Change the always-on VPN as listed above</string>
+    <string name="backup_share_protection">Turn off the Work protections listed above</string>
     <string name="backup_import_action">Import</string>
     <string name="backup_imported">Backup imported</string>
     <string name="backup_imported_all">Everything you chose was applied.</string>
-    <string name="backup_not_applied">Not applied: %s. These need an access Silo doesn’t have, the work profile didn’t confirm them, or Android refused them. Set them again in Settings or in the app’s actions.</string>
+    <string name="backup_not_applied">Not applied: %s. These need an access Silo doesn’t have, the work profile didn’t confirm them, Android refused them, or they would stop Silo from cloning missing apps. Set them again in Settings or in the app’s actions.</string>
     <plurals name="backup_clone_offer">
         <item quantity="one">%1$d app from the backup is in Personal but not in Work: %2$s. Clone it to Work?</item>
         <item quantity="other">%1$d apps from the backup are in Personal but not in Work: %2$s. Clone them to Work?</item>

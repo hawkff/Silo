@@ -110,6 +110,21 @@ class SettingsManager private constructor(private val context: Context) {
         return enabled.takeIf { revision >= crossProfileFileChooserSentRevision && service.fileShuttleRevision == revision }
     }
 
+    /** Changes a link route in Work and, for Personal to Work, Silo's link screen here. True once Android routes it. */
+    fun changeLinks(service: IShelterService, link: Int, enabled: Boolean): Boolean {
+        if (link != IShelterService.LINKS_PERSONAL_TO_WORK) return service.setCrossProfileLinks(link, enabled)
+        // Off in Personal first, so a failure in Work can't leave Silo offering links to Work.
+        if (!enabled) Utility.setLinkActivityEnabled(context, false)
+        val applied = service.setCrossProfileLinks(link, enabled)
+        if (enabled && applied) Utility.setLinkActivityEnabled(context, true)
+        return applied && (!enabled || !isPersonalLinksSuspended(service.crossProfileLinks))
+    }
+
+    // Chosen, but Silo's link screen is off here or Android doesn't forward its request to Work, for example while
+    // sharing into Work is restricted. The choice stays visible so it can be withdrawn.
+    fun isPersonalLinksSuspended(workLinks: Int): Boolean = workLinks and IShelterService.LINKS_PERSONAL_TO_WORK != 0
+        && !(Utility.isLinkActivityEnabled(context) && Utility.hasProfileRoute(context, Intent(DummyActivity.OPEN_LINK_IN_WORK)))
+
     // Blocked state of cross-profile contacts searching
     var blockContactsSearchingEnabled: Boolean
         get() = isolated || storage.getBoolean(LocalStorageManager.PREF_BLOCK_CONTACTS_SEARCHING)

@@ -93,11 +93,12 @@ class CrossProfileDocumentsProviderTest {
                     return null
                 }
 
-                override fun loadFiles(path: String?, offset: Int): MutableList<Any?>? = null
+                override fun loadFiles(path: String?, after: String?): MutableList<Any?>? = null
                 override fun loadFileMeta(path: String?): MutableMap<Any?, Any?>? = null
                 override fun openThumbnail(path: String?, sizeHint: Point?): ParcelFileDescriptor? = null
                 override fun createFile(path: String?, mimeType: String?, displayName: String?): String? = null
                 override fun deleteFile(path: String?): String? = null
+                override fun renameFile(path: String?, displayName: String?): Array<String>? = null
                 override fun isChildOf(parentPath: String?, childPath: String?): Boolean = false
             }
             val document = DocumentsContract.buildDocumentUri(AUTHORITY, CrossProfileDocumentsProvider.DUMMY_ROOT)

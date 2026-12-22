@@ -167,22 +167,21 @@ private fun AppsScreen(
 ) {
     val state = activity.shell
     val lists = listOf(activity.personalApps, activity.workApps)
-    val workApps = activity.workApps
     val hazeState = rememberHazeState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var dialog by rememberSaveable { mutableStateOf<ShellDialog?>(null) }
     val pager = if (state.listReady) rememberPagerState(if (state.workTab) 1 else 0) { lists.size } else null
-    // The batch bar and its actions belong to the active Work page.
-    val selecting = workApps.selecting && workApps.active
+    // The batch bar and its actions belong to the active page.
+    val selecting = lists.firstOrNull { it.selecting && it.active }
     BackHandler(state.searching) { state.closeSearch() }
     // Registered last, so Back ends a selection before it closes search.
-    BackHandler(selecting) { workApps.cancelSelection() }
+    BackHandler(selecting != null) { selecting?.cancelSelection() }
     Scaffold(
         topBar = {
             GlassSurface(hazeState, BarShape) {
-                if (selecting) {
-                    SelectionTopBar(workApps)
+                if (selecting != null) {
+                    SelectionTopBar(selecting)
                 } else {
                     AppsTopBar(activity, state, onOpenAppearance, onShowDialog = { dialog = it })
                 }
@@ -378,7 +377,7 @@ private fun AppsTopBar(
     )
 }
 
-/** The top bar while work apps are selected for a shared unfreeze shortcut. */
+/** The top bar while apps are selected. */
 @Composable
 private fun SelectionTopBar(list: AppListState) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -395,10 +394,16 @@ private fun SelectionTopBar(list: AppListState) {
                     Icon(painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.more_options))
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.create_unfreeze_shortcut)) }, onClick = {
-                        menuOpen = false
-                        list.createSelectionShortcut()
-                    })
+                    for (item in list.selectionItems()) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(item.label)) },
+                            trailingIcon = item.checked?.let { { Checkbox(checked = it, onCheckedChange = null) } },
+                            onClick = {
+                                menuOpen = false
+                                list.performOnSelection(item)
+                            },
+                        )
+                    }
                 }
             }
         },

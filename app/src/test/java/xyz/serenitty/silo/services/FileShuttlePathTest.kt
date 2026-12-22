@@ -78,12 +78,12 @@ class FileShuttlePathTest {
     }
 
     @Test
-    fun resolveForDeletionAllowsDocumentsButNotTheRoot() {
+    fun resolveBelowRootAllowsDocumentsButNotTheRoot() {
         val document = Files.createFile(File(root, "note.txt").toPath()).toFile()
-        assertEquals(document, storage.resolveForDeletion(document.path))
-        assertThrows(SecurityException::class.java) { storage.resolveForDeletion(root.path) }
+        assertEquals(document, storage.resolveBelowRoot(document.path))
+        assertThrows(SecurityException::class.java) { storage.resolveBelowRoot(root.path) }
         assertThrows(SecurityException::class.java) {
-            storage.resolveForDeletion(CrossProfileDocumentsProvider.DUMMY_ROOT)
+            storage.resolveBelowRoot(CrossProfileDocumentsProvider.DUMMY_ROOT)
         }
     }
 
@@ -93,5 +93,14 @@ class FileShuttlePathTest {
         for (name in arrayOf(null, "", ".", "..", "album/photo.jpg", "photo\u0000.jpg")) {
             assertThrows(IllegalArgumentException::class.java) { FileShuttlePath.requireDisplayName(name) }
         }
+    }
+
+    @Test
+    fun aTakenNameGetsANumberBeforeItsExtension() {
+        assertEquals("photo.jpg", FileShuttlePath.numbered("photo.jpg", 0, isDirectory = false))
+        assertEquals("photo (2).jpg", FileShuttlePath.numbered("photo.jpg", 2, isDirectory = false))
+        assertEquals("notes (1)", FileShuttlePath.numbered("notes", 1, isDirectory = false))
+        assertEquals(".hidden (1)", FileShuttlePath.numbered(".hidden", 1, isDirectory = false))
+        assertEquals("v1.2 (1)", FileShuttlePath.numbered("v1.2", 1, isDirectory = true))
     }
 }

@@ -322,6 +322,10 @@ class BackupCodecTest {
             LocalStorageManager.PREF_AUTO_FREEZE_DELAY to JsonPrimitive("60"),
             LocalStorageManager.PREF_AUTO_FREEZE_SERVICE to JsonPrimitive("true"),
             LocalStorageManager.PREF_AUTO_FREEZE_SERVICE to JsonPrimitive(1),
+            WorkSetting.VPN to JsonPrimitive("not a package"),
+            WorkSetting.VPN to JsonPrimitive(true),
+            WorkSetting.CALENDAR to JsonPrimitive("org.example.calendar,no"),
+            WorkSetting.PERMISSION_AUTO_DENY to JsonPrimitive("true"),
         )) {
             assertError(BackupError.INVALID_SETTING) {
                 BackupCodec.decode(plainWith { file -> file.editObject("settings") { it.with(key, value) } }, null)

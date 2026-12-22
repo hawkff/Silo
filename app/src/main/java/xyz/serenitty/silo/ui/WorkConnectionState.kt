@@ -43,6 +43,7 @@ import xyz.serenitty.silo.util.AuthenticationUtility
 import xyz.serenitty.silo.util.LocalStorageManager
 import xyz.serenitty.silo.util.UriForwardProxy
 import xyz.serenitty.silo.util.Utility
+import xyz.serenitty.silo.util.isApkArchive
 import java.lang.ref.WeakReference
 import java.util.UUID
 import java.util.concurrent.ArrayBlockingQueue
@@ -598,7 +599,15 @@ class WorkConnectionState(
         // Null once sent, otherwise the message to show.
         private fun sendApk(context: Context, service: IShelterService, uri: Uri): Int? {
             val apk = try {
-                UriForwardProxy(context, uri)
+                val archive = context.contentResolver.openInputStream(uri)!!.use(::isApkArchive)
+                    ?: return R.string.install_not_an_apk
+                UriForwardProxy(context, uri, archive).also {
+                    // Work refuses an archive it can't check for missing APKs.
+                    if (archive && it.size < 0) {
+                        it.close()
+                        return R.string.install_archive_unknown_size
+                    }
+                }
             } catch (e: Exception) {
                 return R.string.install_app_to_profile_failed
             }

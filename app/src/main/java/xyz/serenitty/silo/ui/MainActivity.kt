@@ -253,7 +253,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun installApkToWork() {
-        if (isServiceAlive(connection?.workService)) selectApk.launch(arrayOf("application/vnd.android.package-archive"))
+        if (isServiceAlive(connection?.workService)) selectApk.launch(APK_TYPES)
     }
 
     fun setShowAll(showAll: Boolean) {
@@ -291,5 +291,8 @@ class MainActivity : AppCompatActivity() {
 
     private companion object {
         const val STATE_SETUP_PENDING = "setup_pending"
+        // An APK, or an archive of split APKs; most file managers have no type of their own for those.
+        val APK_TYPES = arrayOf("application/vnd.android.package-archive", "application/zip", "application/octet-stream",
+            "application/vnd.apkm", "application/xapk-package-archive")
     }
 }

@@ -1,5 +1,6 @@
 package xyz.serenitty.silo.backup
 
+import android.app.admin.DevicePolicyManager
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Build
@@ -42,6 +43,47 @@ class ProfileConfigTest {
         var reachable = true
         var shuttleEnabled = false
         var shuttleRevision = 0L
+        var restrictions = 0
+        var policy = DevicePolicyManager.PERMISSION_POLICY_PROMPT
+        var watcher = false
+        var links = 0
+        var vpn: String? = null
+        var lockdown = false
+        // Null lets every personal app read it.
+        var calendar: List<String>? = emptyList()
+
+        override fun getWorkSecurityRestrictions(): Int = restrictions
+        override fun setWorkSecurityRestriction(restriction: Int, blocked: Boolean): Boolean {
+            restrictions = if (blocked) restrictions or restriction else restrictions and restriction.inv()
+            return true
+        }
+        override fun getPermissionPolicy(): Int = policy
+        override fun setPermissionPolicy(policy: Int): Boolean {
+            this.policy = policy
+            return true
+        }
+        override fun getPermissionWatcherState(): Int = if (watcher) IShelterService.PERMISSION_WATCHER_ON else IShelterService.PERMISSION_WATCHER_OFF
+        override fun setPermissionWatcherEnabled(enabled: Boolean): Boolean {
+            watcher = enabled
+            return true
+        }
+        override fun getCrossProfileLinks(): Int = links
+        override fun setCrossProfileLinks(link: Int, enabled: Boolean): Boolean {
+            links = if (enabled) links or link else links and link.inv()
+            return true
+        }
+        override fun getAlwaysOnVpnPackage(): String? = vpn
+        override fun getAlwaysOnVpnLockdown(): Int = if (lockdown) IShelterService.VPN_LOCKDOWN_ON else IShelterService.VPN_LOCKDOWN_OFF
+        override fun setAlwaysOnVpn(packageName: String?, lockdown: Boolean): Boolean {
+            vpn = packageName
+            this.lockdown = lockdown && packageName != null
+            return true
+        }
+        override fun getCrossProfileCalendarPackages(): MutableList<String>? = calendar?.toMutableList()
+        override fun setCrossProfileCalendarPackages(packages: MutableList<String>?): Boolean {
+            calendar = packages!!.toList()
+            return true
+        }
 
         override fun getApps(callback: IGetAppsCallback?, showAll: Boolean, includeWorkPolicy: Boolean, deadline: Long) {
             if (reachable) callback!!.callback(apps, widgets, packages)
@@ -195,6 +237,62 @@ class ProfileConfigTest {
         } finally {
             storage.setBoolean(LocalStorageManager.PREF_BLOCK_CONTACTS_SEARCHING, blocked)
         }
+    }
+
+    @Test
+    fun workSecurityTightensOnItsOwnAndLoosensOnlyWithOptIn() = runBlocking {
+        val copy = IShelterService.WORK_SECURITY_CROSS_PROFILE_COPY
+        val debugging = IShelterService.WORK_SECURITY_DEBUGGING
+        val source = FakeWork("org.example.mail").apply {
+            restrictions = copy or IShelterService.WORK_SECURITY_UNKNOWN_SOURCES
+            policy = DevicePolicyManager.PERMISSION_POLICY_AUTO_DENY
+            links = IShelterService.LINKS_WORK_TO_PERSONAL
+            vpn = "org.example.newvpn"
+            lockdown = true
+            calendar = listOf("org.example.calendar")
+        }
+        val payload = ProfileConfig(context, source).export()
+        assertEquals(payload, BackupCodec.decode(BackupCodec.encodePlain(payload), null).payload)
+
+        val work = FakeWork("org.example.mail").apply {
+            restrictions = debugging
+            vpn = "org.example.oldvpn"
+        }
+        val config = ProfileConfig(context, work)
+        val plan = config.plan(payload)
+        assertEquals(setOf(Sharing.PROTECTION, Sharing.VPN, Sharing.LINKS, Sharing.CALENDAR), plan.widenings)
+
+        config.apply(plan, emptySet())
+        assertEquals(copy or debugging or IShelterService.WORK_SECURITY_UNKNOWN_SOURCES, work.restrictions)
+        assertEquals(DevicePolicyManager.PERMISSION_POLICY_AUTO_DENY, work.policy)
+        assertEquals(0, work.links)
+        assertEquals(emptyList<String>(), work.calendar)
+        // Lockdown tightens the VPN that stays.
+        assertEquals("org.example.oldvpn" to true, work.vpn to work.lockdown)
+
+        // The VPN is its own choice.
+        config.apply(plan, setOf(Sharing.VPN))
+        assertEquals("org.example.newvpn", work.vpn)
+        assertTrue(work.restrictions and debugging != 0)
+
+        config.apply(plan, plan.widenings)
+        assertEquals(source.restrictions, work.restrictions)
+        assertEquals(source.links, work.links)
+        assertEquals(source.calendar, work.calendar)
+        assertEquals("org.example.newvpn" to true, work.vpn to work.lockdown)
+
+        // An empty calendar list only tightens, also when Android allows every app.
+        val open = FakeWork("org.example.mail").apply { calendar = null }
+        val none = payload.copy(settings = mapOf(WorkSetting.CALENDAR to JsonPrimitive("")))
+        ProfileConfig(context, open).let { it.apply(it.plan(none), emptySet()) }
+        assertEquals(emptyList<String>(), open.calendar)
+
+        // Blocking unknown sources would stop Silo from cloning the app Work lacks.
+        val fresh = FakeWork("org.example.maps")
+        val result = ProfileConfig(context, fresh).let { it.apply(it.plan(payload), emptySet()) }
+        assertEquals(listOf("org.example.mail"), result.missingWorkApps.map { it.packageName })
+        assertEquals(copy, fresh.restrictions)
+        assertTrue(R.string.work_security_unknown_sources in result.notApplied)
     }
 
     @Test

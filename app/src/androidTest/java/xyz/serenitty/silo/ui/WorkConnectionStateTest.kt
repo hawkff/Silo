@@ -212,7 +212,7 @@ class WorkConnectionStateTest {
         }
         val state = connect(dying)
         waitFor { state.workService === dying }
-        val apk = File(compose.activity.cacheDir, "dying.apk").apply { writeText("apk") }
+        val apk = File(compose.activity.cacheDir, "dying.apk").apply { writeText("PK") }
         onMain {
             state.onPostResume()
             state.installApk(Uri.fromFile(apk))

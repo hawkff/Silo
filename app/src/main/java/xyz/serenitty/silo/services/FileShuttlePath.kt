@@ -32,15 +32,23 @@ internal class FileShuttlePath(private val storageRoot: File) {
 
     fun resolveExistingFile(documentId: String?): File? = resolve(documentId).takeIf { it.isFile }
 
-    fun resolveForDeletion(documentId: String?): File {
+    fun resolveBelowRoot(documentId: String?): File {
         val file = resolve(documentId)
-        if (root == file) throw SecurityException("Cannot delete the File Shuttle root")
+        if (root == file) throw SecurityException("Cannot change the File Shuttle root")
         return file
     }
 
     companion object {
         fun isDescendant(parent: File, child: File): Boolean =
             child.path.startsWith(parent.path + File.separator)
+
+        /** [name] with " (1)" and so on before its extension; 0 keeps it. */
+        fun numbered(name: String, number: Int, isDirectory: Boolean): String {
+            if (number == 0) return name
+            // A leading dot marks a hidden file, not an extension.
+            val dot = if (isDirectory) -1 else name.lastIndexOf('.')
+            return if (dot <= 0) "$name ($number)" else "${name.substring(0, dot)} ($number)${name.substring(dot)}"
+        }
 
         fun requireDisplayName(name: String?) {
             if (name.isNullOrEmpty() || name == "." || name == ".."
