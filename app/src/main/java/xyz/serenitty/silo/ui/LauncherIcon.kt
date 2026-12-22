@@ -29,7 +29,6 @@ enum class LauncherIcon(@DrawableRes val icon: Int, @StringRes val label: Int) {
         /** Enabled in the manifest. */
         val DEFAULT = DARK
 
-        @JvmStatic
         fun current(context: Context): LauncherIcon {
             val pm = context.packageManager
             return entries.firstOrNull {
@@ -45,24 +44,17 @@ enum class LauncherIcon(@DrawableRes val icon: Int, @StringRes val label: Int) {
          * Enables [icon] and disables the others in one batch on Android 13 and later. Before that, enables [icon]
          * first so the launcher always has an entry; [ensureLauncherEntry] repairs an interrupted switch.
          */
-        @JvmStatic
         fun select(context: Context, icon: LauncherIcon) {
-            val pm = context.packageManager
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.setComponentEnabledSettings(entries.map {
+                context.packageManager.setComponentEnabledSettings(entries.map {
                     PackageManager.ComponentEnabledSetting(it.component(context),
                         if (it == icon) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                         PackageManager.DONT_KILL_APP)
                 })
                 return
             }
-            pm.setComponentEnabledSetting(icon.component(context),
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
-            for (other in entries) {
-                if (other == icon) continue
-                pm.setComponentEnabledSetting(other.component(context),
-                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
-            }
+            Utility.setComponentEnabled(context, icon.component(context), true)
+            for (other in entries - icon) Utility.setComponentEnabled(context, other.component(context), false)
         }
 
         /**
@@ -70,7 +62,6 @@ enum class LauncherIcon(@DrawableRes val icon: Int, @StringRes val label: Int) {
          * enables [DEFAULT] when none resolves, as after an update that removed the chosen alias while [DEFAULT]
          * kept a disabled override. Only in a [isPersonalUser].
          */
-        @JvmStatic
         fun ensureLauncherEntry(context: Context) {
             if (!isPersonalUser(context)) return
             val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(context.packageName)
@@ -81,7 +72,6 @@ enum class LauncherIcon(@DrawableRes val icon: Int, @StringRes val label: Int) {
          * Not a managed profile: Silo's own work profile hides the launcher, and one under another admin is not
          * Silo's to change. Secondary users count as personal.
          */
-        @JvmStatic
         fun isPersonalUser(context: Context): Boolean {
             if (Utility.isProfileOwner(context)) return false
             return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -98,13 +88,8 @@ enum class LauncherIcon(@DrawableRes val icon: Int, @StringRes val label: Int) {
         private const val BADGE_PROBE = "Silo"
 
         /** Removes every launcher entry; the work profile has no Silo launcher icon. */
-        @JvmStatic
         fun disableAll(context: Context) {
-            val pm = context.packageManager
-            for (icon in entries) {
-                pm.setComponentEnabledSetting(icon.component(context),
-                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
-            }
+            for (icon in entries) Utility.setComponentEnabled(context, icon.component(context), false)
         }
     }
 }

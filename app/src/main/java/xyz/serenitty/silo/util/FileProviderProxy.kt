@@ -48,7 +48,6 @@ class FileProviderProxy : FileProvider() {
 
         // Returns a new Uri that reads [proxy] until it is released or expires.
         // An expired forward is removed and its grants revoked by a timer.
-        @JvmStatic
         fun registerForward(context: Context, proxy: UriForwardProxy, suffix: String,
                             ttlMillis: Long = FORWARD_TTL_MILLIS): Uri {
             val token = UUID.randomUUID().toString()
@@ -70,7 +69,6 @@ class FileProviderProxy : FileProvider() {
             }
 
         // Stops forwarding [uri] and revokes any read grant made for it.
-        @JvmStatic
         fun releaseForward(context: Context, uri: Uri) {
             synchronized(forwards) { forwards.remove(uri) }?.proxy?.close()
             context.revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)

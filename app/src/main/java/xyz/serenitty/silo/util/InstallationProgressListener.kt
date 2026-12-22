@@ -2,8 +2,6 @@ package xyz.serenitty.silo.util
 
 import android.app.Activity
 import android.content.pm.PackageInstaller
-import android.view.LayoutInflater
-import android.view.ViewGroup
 import android.widget.ProgressBar
 import androidx.appcompat.app.AlertDialog
 import xyz.serenitty.silo.R
@@ -16,19 +14,18 @@ class InstallationProgressListener(
     private val onSessionFinished: () -> Unit,
 ) : PackageInstaller.SessionCallback() {
     private val sessionId = session.sessionId
-    private val progress: ProgressBar
+    private val progress = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal)
     private val dialog: AlertDialog
 
     init {
-        val layout = LayoutInflater.from(activity)
-            .inflate(R.layout.progress_dialog, activity.window.decorView as ViewGroup, false) as ViewGroup
-        progress = layout.findViewById(R.id.progress)
+        val margin = (20 * activity.resources.displayMetrics.density).toInt()
+        progress.setPadding(margin, margin / 2, margin, 0)
         onProgressChanged(sessionId, session.progress)
 
         dialog = AlertDialog.Builder(activity)
             .setCancelable(false)
             .setTitle(R.string.app_installing)
-            .setView(layout)
+            .setView(progress)
             // Android's installer can close without answering, for example after its unknown sources detour.
             .setNegativeButton(R.string.cancel) { _, _ -> onCancel() }
             .create()

@@ -325,7 +325,7 @@ class AppListState(
         val service = service!!
         val packageName = app.packageName
         when (item.action) {
-            AppAction.CLONE -> if (Utility.isMIUI() && !app.isSystem) {
+            AppAction.CLONE -> if (Utility.isMIUI && !app.isSystem) {
                 // MIUI can't clone non-system apps.
                 miuiCloneWarning = app
             } else {
@@ -336,10 +336,8 @@ class AppListState(
                 val freeze = item.action == AppAction.FREEZE
                 val done = try {
                     if (freeze) service.freezeApp(app) else service.unfreezeApp(app)
-                } catch (e: RemoteException) {
-                    false
-                } catch (e: RuntimeException) {
-                    // Android can refuse a protected system package.
+                } catch (e: Exception) {
+                    // The work profile is gone, or Android can refuse a protected system package.
                     false
                 }
                 val message = when {
@@ -422,9 +420,7 @@ class AppListState(
 
     private fun isAlwaysOnVpn(service: IShelterService, packageName: String) = try {
         service.alwaysOnVpnPackage == packageName
-    } catch (e: RemoteException) {
-        false
-    } catch (e: RuntimeException) {
+    } catch (e: Exception) {
         false
     }
 
@@ -514,9 +510,7 @@ class AppListState(
                         deliver(if (apps == null || widgets == null || packages == null) null else RefreshResult(apps, widgets, packages))
                     }
                 }, showAll, includeWorkPolicy, deadline)
-            } catch (e: RemoteException) {
-                deliver(null)
-            } catch (e: RuntimeException) {
+            } catch (e: Exception) {
                 deliver(null)
             }
         }

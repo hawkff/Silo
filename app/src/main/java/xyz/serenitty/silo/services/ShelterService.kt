@@ -15,6 +15,7 @@ import android.os.Parcel
 import android.os.RemoteException
 import android.os.ResultReceiver
 import android.os.SystemClock
+import androidx.core.graphics.drawable.toBitmap
 import xyz.serenitty.silo.R
 import xyz.serenitty.silo.ShelterApplication
 import xyz.serenitty.silo.receivers.RefreezeNotificationReceiver
@@ -28,6 +29,7 @@ import xyz.serenitty.silo.util.StrictIsolation
 import xyz.serenitty.silo.util.Utility
 import xyz.serenitty.silo.util.WorkSecurity
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -38,6 +40,8 @@ class ShelterService : Service() {
     private lateinit var policyManager: DevicePolicyManager
     private var isProfileOwner = false
     private lateinit var adminComponent: ComponentName
+    // An adaptive icon's own 72 dp. Some apps ship far larger bitmaps, and the lists keep every icon they load.
+    private val iconSize by lazy { (72 * resources.displayMetrics.density).toInt() }
     // When we need to start an activity, we need something else to do it for us
     // as per background limitation of Android 10
     // We mostly need this for app cloning / installation
@@ -58,14 +62,7 @@ class ShelterService : Service() {
         }
 
         override fun stopShelterService(kill: Boolean) {
-            // dirty: just wait for some time and kill this service itself
             thread {
-                try {
-                    Thread.sleep(1)
-                } catch (e: Exception) {
-                    // Proceed with the shutdown.
-                }
-
                 val app = application as ShelterApplication
                 val connection = app.shelterServiceConnection
                 // An install or uninstall keeps this service bound, and in the foreground, until it has answered.
@@ -108,14 +105,14 @@ class ShelterService : Service() {
         }
 
         override fun loadIcon(info: ApplicationInfoWrapper, callback: ILoadIconCallback) {
-            thread {
+            ICONS.execute {
                 val icon = try {
                     val app = packageManager.getApplicationInfo(info.packageName, APP_FLAGS)
-                    Utility.drawableToBitmap(app.loadUnbadgedIcon(packageManager))
+                    app.loadUnbadgedIcon(packageManager).toBitmap(iconSize, iconSize)
                 } catch (e: PackageManager.NameNotFoundException) {
-                    return@thread // Uninstalled since the list loaded.
+                    return@execute // Uninstalled since the list loaded.
                 } catch (e: RuntimeException) {
-                    return@thread // Keep the default icon if the package's resources can't load.
+                    return@execute // Keep the default icon if the package's resources can't load.
                 }
                 try {
                     callback.callback(icon)
@@ -349,9 +346,7 @@ class ShelterService : Service() {
         return try {
             proxy.startActivity(intent)
             true
-        } catch (e: RemoteException) {
-            false
-        } catch (e: RuntimeException) {
+        } catch (e: Exception) {
             false
         }
     }
@@ -398,7 +393,7 @@ class ShelterService : Service() {
                 apps += ApplicationInfoWrapper(info, packageManager, hidden)
             }
         }
-        apps.sortWith(compareBy<ApplicationInfoWrapper> { it.isHidden }.thenBy { it.label })
+        apps.sortWith(compareBy<ApplicationInfoWrapper> { it.isHidden }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.label.orEmpty() })
         return apps
     }
 
@@ -406,11 +401,8 @@ class ShelterService : Service() {
         isProfileOwner && policyManager.isApplicationHidden(adminComponent, packageName)
 
     private fun setForeground() {
-        startForeground(NOTIFICATION_ID, Utility.buildNotification(this,
-            getString(R.string.app_name),
-            getString(R.string.service_title),
-            getString(R.string.service_desc),
-            R.drawable.ic_notification_white_24dp))
+        startForeground(NOTIFICATION_ID, Utility.buildNotification(this, getString(R.string.service_title),
+            getString(R.string.service_desc), R.drawable.ic_notification_white_24dp).build())
     }
 
     companion object {
@@ -421,6 +413,8 @@ class ShelterService : Service() {
 
         private const val APP_FLAGS = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
         private const val NOTIFICATION_ID = 0x49a11
+        // Scrolling a long list asks for hundreds of icons.
+        private val ICONS = Executors.newFixedThreadPool(4)
         // Keep one slot for a follow-up that arrives before the last callback's worker exits.
         private val APP_SNAPSHOTS = ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, ArrayBlockingQueue(1))
 
@@ -430,10 +424,8 @@ class ShelterService : Service() {
         ) {
             try {
                 callback.callback(apps, widgets, packages)
-            } catch (ignored: RemoteException) {
+            } catch (ignored: Exception) {
                 // The client deadline still applies if the reply cannot be delivered.
-            } catch (ignored: RuntimeException) {
-                // Same as above.
             }
         }
     }

@@ -48,7 +48,6 @@ class ProvisioningCallbacksActivity : Activity() {
     }
 
     companion object {
-        @JvmStatic
         internal fun allowsFullyManagedMode(allowedModes: List<Int>?): Boolean =
             allowedModes != null && DevicePolicyManager.PROVISIONING_MODE_FULLY_MANAGED_DEVICE in allowedModes
     }

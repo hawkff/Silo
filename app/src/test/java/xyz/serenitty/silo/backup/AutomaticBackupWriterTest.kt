@@ -1,29 +1,15 @@
 package xyz.serenitty.silo.backup
 
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import java.io.IOException
-import java.util.concurrent.CountDownLatch
 import java.util.TimeZone
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 class AutomaticBackupWriterTest {
     // Names use local time; most tests run in UTC.
@@ -133,24 +119,20 @@ class AutomaticBackupWriterTest {
         }
     }
 
-    private fun TestScope.writer(source: ConfigSource = ConfigSource { payload }, clock: () -> Long = { now }) =
-        AutomaticBackupWriter(source, StandardTestDispatcher(testScheduler), clock)
+    private fun writer(source: ConfigSource = ConfigSource { payload }) = AutomaticBackupWriter(source) { now }
 
     private fun failure(result: AutomaticBackupResult) = (result as AutomaticBackupResult.Failure).error.error
 
     @Test
-    fun writesEncryptedBackupAndRecordsResult() = runTest {
+    fun writesAnEncryptedBackup() = runTest {
         val folder = FakeFolder()
-        val writer = writer()
         val password = password()
-        val result = writer.backUp(folder, password)
-        assertEquals(AutomaticBackupResult.Success(now, newName), result)
-        assertEquals(result, writer.lastResult.value)
+        assertEquals(AutomaticBackupResult.Success(now, newName), writer().backUp(folder, password))
         assertEquals(listOf(newName), folder.names())
         val preview = BackupCodec.decode(folder.bytes(newName), password)
         assertTrue(preview.encrypted)
         assertEquals(payload, preview.payload)
-        // The caller owns its array; the writer only wipes its own copy.
+        // The caller owns its array and wipes it.
         assertArrayEquals(password(), password)
     }
 
@@ -323,13 +305,10 @@ class AutomaticBackupWriterTest {
     }
 
     @Test
-    fun recordsWriteFailure() = runTest {
+    fun reportsAWriteFailure() = runTest {
         val folder = FakeFolder().apply { failCreate = true }
         folder.add("silo-backup-20250101-000000.json", oldBackup)
-        val writer = writer()
-        val result = writer.backUp(folder, password())
-        assertEquals(BackupError.WRITE_FAILED, failure(result))
-        assertEquals(result, writer.lastResult.value)
+        assertEquals(BackupError.WRITE_FAILED, failure(writer().backUp(folder, password())))
         assertEquals(listOf("silo-backup-20250101-000000.json"), folder.names())
     }
 
@@ -343,17 +322,6 @@ class AutomaticBackupWriterTest {
         assertSame(oldBackup, folder.bytes(newName))
         assertSame(oldBackup, folder.bytes("silo-backup-20261202-101113.json"))
         assertTrue(folder.mutations.none { it.startsWith("delete") })
-    }
-
-    @Test
-    fun queuedBackupsInTheSameSecondGetDistinctNames() = runTest {
-        val writer = writer()
-        val folder = FakeFolder()
-        val first = async { writer.backUp(folder, password()) }
-        val second = async { writer.backUp(folder, password()) }
-        assertEquals(AutomaticBackupResult.Success(now, newName), first.await())
-        assertEquals(AutomaticBackupResult.Success(now, "silo-backup-20261202-101113.json"), second.await())
-        assertEquals(listOf(newName, "silo-backup-20261202-101113.json"), folder.names())
     }
 
     @Test
@@ -459,11 +427,9 @@ class AutomaticBackupWriterTest {
         folder.add("silo-backup-20200101-000000.json", oldBackup)
         var lists = 0
         folder.onList = { if (++lists == 2) throw IOException("listing failed") }
-        val writer = writer()
-        val result = writer.backUp(folder, password(), versionsToKeep = 1) as AutomaticBackupResult.Success
+        val result = writer().backUp(folder, password(), versionsToKeep = 1) as AutomaticBackupResult.Success
         assertEquals(newName, result.fileName)
         assertTrue(result.pruneNote!!.contains("listing failed"))
-        assertEquals(result, writer.lastResult.value)
         assertEquals(listOf("silo-backup-20200101-000000.json", newName), folder.names())
     }
 
@@ -520,181 +486,5 @@ class AutomaticBackupWriterTest {
             assertTrue(error is IllegalArgumentException)
             assertArrayEquals(password(), password)
         }
-    }
-
-    @Test
-    fun concurrentBackupsRunOneAfterAnother() = runTest {
-        val gate = CompletableDeferred<Unit>()
-        val started = CompletableDeferred<Unit>()
-        var running = 0
-        var maxRunning = 0
-        var exports = 0
-        val source = ConfigSource {
-            exports++
-            maxRunning = maxOf(maxRunning, ++running)
-            started.complete(Unit)
-            gate.await()
-            running--
-            payload
-        }
-        val writer = writer(source) { now.also { now += 1000 } }
-        val folder = FakeFolder()
-        val first = async { writer.backUp(folder, password()) }
-        val second = async { writer.backUp(folder, password()) }
-        started.await()
-        assertEquals(1, exports)
-        gate.complete(Unit)
-        assertTrue(first.await() is AutomaticBackupResult.Success)
-        assertTrue(second.await() is AutomaticBackupResult.Success)
-        assertEquals(2, exports)
-        assertEquals(1, maxRunning)
-        assertEquals(2, folder.entries.size)
-    }
-
-    @Test
-    fun cancellationWhileWaitingForEarlierBackupDoesNothing() = runTest {
-        val gate = CompletableDeferred<Unit>()
-        val started = CompletableDeferred<Unit>()
-        var exports = 0
-        val writer = writer(ConfigSource {
-            exports++
-            started.complete(Unit)
-            gate.await()
-            payload
-        })
-        val folder = FakeFolder()
-        val first = async { writer.backUp(folder, password()) }
-        val waiting = launch { writer.backUp(folder, password()) }
-        started.await()
-        waiting.cancel()
-        gate.complete(Unit)
-        assertTrue(first.await() is AutomaticBackupResult.Success)
-        waiting.join()
-        assertTrue(waiting.isCancelled)
-        assertEquals(1, exports)
-        assertEquals(listOf("create", "rename"), folder.mutations.map { it.substringBefore(' ') })
-    }
-
-    private fun blockingTest(body: suspend (AutomaticBackupWriter, CoroutineScope) -> Unit) = runBlocking {
-        val executor = Executors.newSingleThreadExecutor()
-        val scope = CoroutineScope(SupervisorJob())
-        try {
-            body(AutomaticBackupWriter(ConfigSource { payload }, executor.asCoroutineDispatcher()) { now }, scope)
-        } finally {
-            scope.cancel()
-            executor.shutdownNow()
-        }
-    }
-
-    @Test
-    fun cancellationDuringBlockedWriteRemovesTemp() = blockingTest { writer, scope ->
-        val entered = CountDownLatch(1)
-        val release = CountDownLatch(1)
-        val folder = FakeFolder()
-        folder.beforeCreate = {
-            entered.countDown()
-            release.await()
-        }
-        val job = scope.launch { writer.backUp(folder, password()) }
-        entered.await()
-        job.cancel()
-        release.countDown()
-        job.join()
-        assertTrue(folder.entries.isEmpty())
-        assertEquals(listOf("create", "delete"), folder.mutations.map { it.substringBefore(' ') })
-        assertNull(writer.lastResult.value)
-        folder.beforeCreate = {}
-        assertTrue(writer.backUp(folder, password()) is AutomaticBackupResult.Success)
-    }
-
-    @Test
-    fun cancellationDuringPrefixReadStopsPruning() = blockingTest { writer, scope ->
-        val entered = CountDownLatch(1)
-        val release = CountDownLatch(1)
-        val folder = FakeFolder()
-        folder.add("silo-backup-20200101-000000.json", oldBackup)
-        folder.add("silo-backup-20200102-000000.json", oldBackup)
-        folder.beforeRead = { entry, _ ->
-            if (entry.name.startsWith("silo-backup-2020")) {
-                entered.countDown()
-                release.await()
-            }
-        }
-        val job = scope.launch { writer.backUp(folder, password(), versionsToKeep = 1) }
-        assertTrue("Expected a prefix read", entered.await(30, TimeUnit.SECONDS))
-        job.cancel()
-        release.countDown()
-        job.join()
-        assertTrue(folder.mutations.none { it.startsWith("delete") })
-        assertEquals(
-            listOf("silo-backup-20200101-000000.json", "silo-backup-20200102-000000.json", newName),
-            folder.names(),
-        )
-    }
-
-    @Test
-    fun cancellationWithRefusedTempCleanupRecordsLeftovers() = blockingTest { writer, scope ->
-        val entered = CountDownLatch(1)
-        val release = CountDownLatch(1)
-        val folder = FakeFolder().apply { refuseDelete = { it.endsWith(".tmp") } }
-        folder.beforeCreate = {
-            entered.countDown()
-            release.await()
-        }
-        val job = scope.launch { writer.backUp(folder, password()) }
-        entered.await()
-        job.cancel()
-        release.countDown()
-        job.join()
-        val result = writer.lastResult.value as AutomaticBackupResult.Failure
-        assertEquals(BackupError.CANCELLED, result.error.error)
-        assertTrue(tempName.matches(result.leftovers.single()))
-        assertEquals(result.leftovers, folder.names())
-    }
-
-    @Test
-    fun cancellationDuringPrefixReadRecordsNothing() = blockingTest { writer, scope ->
-        val entered = CountDownLatch(1)
-        val release = CountDownLatch(1)
-        val folder = FakeFolder()
-        folder.add("silo-backup-20200101-000000.json", oldBackup)
-        folder.beforeRead = { entry, _ ->
-            if (entry.name.startsWith("silo-backup-2020")) {
-                entered.countDown()
-                release.await()
-            }
-        }
-        val job = scope.launch { writer.backUp(folder, password(), versionsToKeep = 1) }
-        assertTrue("Expected a prefix read", entered.await(30, TimeUnit.SECONDS))
-        job.cancel()
-        release.countDown()
-        job.join()
-        assertNull(writer.lastResult.value)
-        assertTrue(folder.mutations.none { it.startsWith("delete") })
-    }
-
-    @Test
-    fun failureAfterCancellationIsRecordedAsCancelled() = blockingTest { writer, scope ->
-        val entered = CountDownLatch(1)
-        val release = CountDownLatch(1)
-        val folder = FakeFolder().apply {
-            failWrite = true
-            refuseDelete = { it.endsWith(".tmp") }
-        }
-        folder.beforeCreate = {
-            entered.countDown()
-            release.await()
-        }
-        val job = scope.launch { writer.backUp(folder, password()) }
-        entered.await()
-        job.cancel()
-        release.countDown()
-        job.join()
-        assertTrue(job.isCancelled)
-        val result = writer.lastResult.value as AutomaticBackupResult.Failure
-        assertEquals(BackupError.CANCELLED, result.error.error)
-        assertTrue(result.error.cause is LeftoverDocumentException)
-        assertTrue(tempName.matches(result.leftovers.single()))
-        assertEquals(result.leftovers, folder.names())
     }
 }

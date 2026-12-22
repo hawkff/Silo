@@ -93,7 +93,7 @@ class CrossProfileDocumentsProviderTest {
                     return null
                 }
 
-                override fun loadFiles(path: String?): MutableList<Any?> = mutableListOf()
+                override fun loadFiles(path: String?, offset: Int): MutableList<Any?>? = null
                 override fun loadFileMeta(path: String?): MutableMap<Any?, Any?>? = null
                 override fun openThumbnail(path: String?, sizeHint: Point?): ParcelFileDescriptor? = null
                 override fun createFile(path: String?, mimeType: String?, displayName: String?): String? = null

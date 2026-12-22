@@ -1,7 +1,6 @@
 package xyz.serenitty.silo.services
 
 import android.app.AlarmManager
-import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
 import android.app.usage.UsageStats
@@ -10,7 +9,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.drawable.Icon
 import android.os.IBinder
 import xyz.serenitty.silo.R
 import xyz.serenitty.silo.ui.DummyActivity
@@ -120,39 +118,29 @@ class FreezeService : Service() {
     override fun onBind(intent: Intent): IBinder? = null
 
     private fun setForeground() {
-        val notification = Utility.buildNotification(this,
-            getString(R.string.service_auto_freeze_title),
-            getString(R.string.service_auto_freeze_title),
-            getString(R.string.service_auto_freeze_desc),
-            R.drawable.ic_lock_open_white_24dp)
-
         // The private relay asks the parent for the current configured freeze list on tap.
         val intentFreeze = Intent(this, DummyActivity.FreezeAllNotificationActivity::class.java)
-        notification.actions = arrayOf(
-            Notification.Action.Builder(null as Icon?, getString(R.string.service_auto_freeze_now),
-                PendingIntent.getActivity(this, 0, intentFreeze, PendingIntent.FLAG_IMMUTABLE)).build())
-
-        // Show the notification and begin foreground operation
-        startForeground(NOTIFICATION_ID, notification)
+        startForeground(NOTIFICATION_ID, Utility.buildNotification(this, getString(R.string.service_auto_freeze_title),
+            getString(R.string.service_auto_freeze_desc), R.drawable.ic_lock_open_white_24dp)
+            .addAction(0, getString(R.string.service_auto_freeze_now),
+                PendingIntent.getActivity(this, 0, intentFreeze, PendingIntent.FLAG_IMMUTABLE))
+            .build())
     }
 
     companion object {
         // DummyActivity adds apps here; the service runs in the same process, so a static list suffices.
         private val appsToFreeze = mutableListOf<String>()
 
-        @JvmStatic
         fun registerAppToFreeze(app: String) {
             synchronized(appsToFreeze) {
                 if (app !in appsToFreeze) appsToFreeze += app
             }
         }
 
-        @JvmStatic
         fun clearAppsToFreeze() {
             synchronized(appsToFreeze) { appsToFreeze.clear() }
         }
 
-        @JvmStatic
         fun hasPendingAppToFreeze(): Boolean = synchronized(appsToFreeze) { appsToFreeze.isNotEmpty() }
 
         // An app being inactive for this amount of time will be frozen

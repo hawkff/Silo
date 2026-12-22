@@ -1,16 +1,7 @@
 package xyz.serenitty.silo.backup
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -83,7 +74,6 @@ sealed interface AutomaticBackupResult {
 /** Writes encrypted, versioned backups; plain automatic backups are not supported. */
 class AutomaticBackupWriter(
     private val source: ConfigSource,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     companion object {
@@ -113,44 +103,23 @@ class AutomaticBackupWriter(
 
         private fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
 
-        /** False when [block] fails; cancellation still propagates. */
+        /** False when [block] fails. */
         private inline fun attempt(block: () -> Boolean): Boolean = try {
             block()
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             false
         }
     }
 
-    private val mutex = Mutex()
-    private val mutableLastResult = MutableStateFlow<AutomaticBackupResult?>(null)
-
-    /**
-     * The last finished backup. A cancelled backup is recorded only when it left documents behind,
-     * as a [BackupError.CANCELLED] failure with its leftovers.
-     */
-    val lastResult: StateFlow<AutomaticBackupResult?> = mutableLastResult.asStateFlow()
-
-    /**
-     * Writes one backup; concurrent calls wait for the earlier ones. Works on a copy of [password]
-     * and wipes that copy; the caller keeps ownership of its array and should wipe it.
-     */
-    suspend fun backUp(folder: BackupFolder, password: CharArray, versionsToKeep: Int = DEFAULT_VERSIONS): AutomaticBackupResult {
+    /** Writes one backup; [AutomaticBackups] runs them one at a time. The caller wipes [password]. */
+    suspend fun backUp(
+        folder: BackupFolder, password: CharArray, versionsToKeep: Int = DEFAULT_VERSIONS,
+    ): AutomaticBackupResult = withContext(Dispatchers.IO) {
         require(versionsToKeep in VERSIONS_RANGE) { "versionsToKeep must be in $VERSIONS_RANGE" }
-        val passwordCopy = password.copyOf()
-        try {
-            return mutex.withLock { withContext(dispatcher) { writeBackup(folder, passwordCopy, versionsToKeep) } }
-        } finally {
-            passwordCopy.fill('\u0000')
-        }
-    }
-
-    private suspend fun writeBackup(folder: BackupFolder, password: CharArray, versionsToKeep: Int): AutomaticBackupResult {
         val time = clock()
         var name = fileName(time)
         val leftovers = mutableListOf<String>()
-        val result = try {
+        try {
             val bytes = BackupCodec.encodeEncrypted(source.export(), password)
             name = nextName(folder, name)
             val published = publish(folder, name, bytes, leftovers)
@@ -158,31 +127,18 @@ class AutomaticBackupWriter(
             // The backup is published and verified; a pruning problem must not turn it into a failure.
             val pruneNote = try {
                 prune(folder, published, name, versionsToKeep, failedDeletions)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
                 "Old backups were not pruned: $e"
             }
-            val success = AutomaticBackupResult.Success(time, name, failedDeletions, leftovers, pruneNote)
-            currentCoroutineContext().ensureActive()
-            success
+            AutomaticBackupResult.Success(time, name, failedDeletions, leftovers, pruneNote)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (e is LeftoverDocumentException) leftovers += e.documentName
-            // Cancellation wins over any failure that happens after it.
-            if (e is CancellationException || !currentCoroutineContext().isActive) {
-                if (leftovers.isNotEmpty()) {
-                    val error = BackupException(BackupError.CANCELLED, "Cancelled while writing $name", e)
-                    mutableLastResult.value = AutomaticBackupResult.Failure(time, error, leftovers)
-                }
-                currentCoroutineContext().ensureActive()
-                throw e
-            }
             AutomaticBackupResult.Failure(
                 time, e as? BackupException ?: BackupException(BackupError.WRITE_FAILED, "Cannot write $name", e), leftovers,
             )
         }
-        mutableLastResult.value = result
-        return result
     }
 
     /**
@@ -202,18 +158,15 @@ class AutomaticBackupWriter(
     }
 
     /** Writes a temp document, publishes it under [name] and verifies its name and content. */
-    private suspend fun publish(folder: BackupFolder, name: String, bytes: ByteArray, leftovers: MutableList<String>): BackupDocument {
-        currentCoroutineContext().ensureActive()
+    private fun publish(folder: BackupFolder, name: String, bytes: ByteArray, leftovers: MutableList<String>): BackupDocument {
         val temp = folder.create("$name.${UUID.randomUUID()}.tmp", "application/octet-stream", bytes)
         val renamed = try {
-            currentCoroutineContext().ensureActive()
             folder.rename(temp, name)
         } catch (e: Throwable) {
             cleanUp(folder, temp, leftovers)
             throw e
         }
         val published = renamed ?: try {
-            currentCoroutineContext().ensureActive()
             folder.create(name, "application/json", bytes)
         } finally {
             cleanUp(folder, temp, leftovers)
@@ -236,7 +189,7 @@ class AutomaticBackupWriter(
      * Keeps [published] plus the newest other backups and adds names it could not delete to [failed].
      * Deletes nothing and returns the reason unless the folder still shows [published] as [name].
      */
-    private suspend fun prune(
+    private fun prune(
         folder: BackupFolder, published: BackupDocument, name: String, versionsToKeep: Int, failed: MutableList<String>,
     ): String? {
         val liveName = folder.nameOf(published)
@@ -254,16 +207,10 @@ class AutomaticBackupWriter(
         }
         if (candidates.size < versionsToKeep) return null
         if (candidates.any { it.name >= name }) return "Another backup appeared; old backups were kept"
-        val backups = candidates.filter { document ->
-            currentCoroutineContext().ensureActive()
-            isSiloBackup(folder, document)
-        }
+        val backups = candidates.filter { isSiloBackup(folder, it) }
         val oldestFirst = backups.sortedByDescending { it.name }.drop(versionsToKeep - 1).asReversed()
         for (document in oldestFirst) {
-            currentCoroutineContext().ensureActive()
-            val unchanged = attempt { folder.nameOf(document) == document.name }
-            currentCoroutineContext().ensureActive()
-            if (!unchanged || !attempt { folder.delete(document) }) failed += document.name
+            if (!attempt { folder.nameOf(document) == document.name && folder.delete(document) }) failed += document.name
         }
         return null
     }

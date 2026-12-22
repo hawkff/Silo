@@ -435,7 +435,7 @@ class WorkConnectionState(
 
     private fun newStartActivityProxy(service: IShelterService, work: Boolean, onConfirmed: () -> Unit = {}): StartActivityProxy {
         val owner = WeakReference(this)
-        val peer = if (work) pairedWorkProfile() else Process.myUserHandle()
+        val peer = if (work) Utility.pairedProfile(activity) else Process.myUserHandle()
         return StartActivityProxy({ Utility.isSiloUid(it, peer) }, onConfirmed) { intent ->
             val current = owner.get()
             // Failing loudly lets the service release what it prepared for this launch.
@@ -454,11 +454,6 @@ class WorkConnectionState(
                 throw IllegalStateException("Cannot start the request", e)
             }
         }
-    }
-
-    private fun pairedWorkProfile(): UserHandle? {
-        val serial = storage.getLong(LocalStorageManager.PREF_WORK_PROFILE_SERIAL, -1)
-        return if (serial < 0) null else activity.getSystemService(UserManager::class.java).getUserForSerialNumber(serial)
     }
 
     /**
@@ -570,9 +565,8 @@ class WorkConnectionState(
                         launch = intent
                     }
                 }
-            } catch (ignored: RemoteException) {
+            } catch (ignored: Exception) {
                 // No launch or service adoption. The work list offers Retry.
-            } catch (ignored: RuntimeException) {
             }
             postResult(launch, proxyReady = false, profileMissing = profileMissing, paused = paused)
         }

@@ -419,7 +419,7 @@ internal class BackupState(application: Application, private val workService: IS
          */
         fun restoreUnconfirmedRefreeze(workService: IShelterService) {
             val storage = LocalStorageManager.getInstance()
-            for (packageName in storage.getStringList(PREF_UNCONFIRMED_REFREEZE).filter { it.isNotEmpty() }) {
+            for (packageName in storage.getStringList(PREF_UNCONFIRMED_REFREEZE)) {
                 val settled = try {
                     workService.getRefreezeNotificationSetting(packageName) ==
                         IShelterService.REFREEZE_NOTIFICATION_UNAVAILABLE ||
@@ -440,7 +440,7 @@ internal fun errorMessage(error: BackupError): Int = when (error) {
     BackupError.TOO_LARGE -> R.string.backup_error_too_large
     BackupError.PASSWORD_REQUIRED -> R.string.backup_error_password
     BackupError.WRONG_PASSWORD_OR_TAMPERED -> R.string.backup_wrong_password
-    BackupError.WRITE_FAILED, BackupError.CANCELLED -> R.string.backup_error_write
+    BackupError.WRITE_FAILED -> R.string.backup_error_write
     BackupError.WORK_PROFILE_UNAVAILABLE -> R.string.backup_error_work_profile
     BackupError.FOLDER_UNAVAILABLE -> R.string.backup_error_folder
 }

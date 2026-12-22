@@ -3,7 +3,6 @@ package xyz.serenitty.silo.util
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import xyz.serenitty.silo.BuildConfig
 import xyz.serenitty.silo.services.IShelterService
 import xyz.serenitty.silo.services.PaymentStubService
@@ -127,7 +126,7 @@ class SettingsManager private constructor(private val context: Context) {
 
     // Delay for auto freeze service (in seconds); the default is 0
     var autoFreezeDelay: Int
-        get() = storage.getInt(LocalStorageManager.PREF_AUTO_FREEZE_DELAY).takeIf { it != Int.MIN_VALUE } ?: 0
+        get() = storage.getInt(LocalStorageManager.PREF_AUTO_FREEZE_DELAY)
         set(seconds) {
             saveAndSync(LocalStorageManager.PREF_AUTO_FREEZE_DELAY, seconds)
         }
@@ -151,13 +150,8 @@ class SettingsManager private constructor(private val context: Context) {
         setComponentEnabled(PaymentStubService::class.java, paymentStubEnabled)
     }
 
-    private fun setComponentEnabled(component: Class<*>, enabled: Boolean) {
-        context.packageManager.setComponentEnabledSetting(
-            ComponentName(context, component),
-            if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-            PackageManager.DONT_KILL_APP)
-    }
+    private fun setComponentEnabled(component: Class<*>, enabled: Boolean) =
+        Utility.setComponentEnabled(context, ComponentName(context, component), enabled)
 
     companion object {
         internal const val SET_CROSS_PROFILE_PICKING = BuildConfig.APPLICATION_ID + ".action.SET_CROSS_PROFILE_PICKING"
@@ -165,20 +159,15 @@ class SettingsManager private constructor(private val context: Context) {
         internal const val EXTRA_PREFERENCE_BOOLEAN = "boolean"
         internal const val EXTRA_PREFERENCE_INT = "int"
         internal const val EXTRA_PREFERENCE_REVISION = "revision"
-        private val AUTO_FREEZE_DELAY_SECONDS = intArrayOf(0, 60, 120, 300)
+        internal val AUTO_FREEZE_DELAY_SECONDS = listOf(0, 60, 120, 300)
 
         private lateinit var instance: SettingsManager
 
-        @JvmStatic
         fun initialize(context: Context) {
             instance = SettingsManager(context)
         }
 
-        @JvmStatic
         fun getInstance(): SettingsManager = instance
-
-        @JvmStatic
-        fun getAutoFreezeDelayOptions(): IntArray = AUTO_FREEZE_DELAY_SECONDS.clone()
 
         @Suppress("DEPRECATION") // Bundle.get keeps the extra's runtime type for validation.
         internal fun getPreferenceRequestValue(request: Intent): Any? {
@@ -204,7 +193,6 @@ class SettingsManager private constructor(private val context: Context) {
             }
         }
 
-        @JvmStatic
         fun signedCrossProfilePickingRequest(enabled: Boolean): Intent {
             val request = Intent(SET_CROSS_PROFILE_PICKING)
                 .putExtra(EXTRA_PREFERENCE_NAME, LocalStorageManager.PREF_CROSS_PROFILE_PICKING)

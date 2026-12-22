@@ -15,6 +15,7 @@ import android.net.VpnService
 import android.os.Bundle
 import android.os.UserManager
 import android.provider.Settings
+import xyz.serenitty.silo.backup.BackupPayload
 import xyz.serenitty.silo.receivers.ShelterDeviceAdminReceiver
 import xyz.serenitty.silo.services.IShelterService
 
@@ -94,7 +95,7 @@ object WorkSecurity {
                     && services.none { it.metaData?.getBoolean(VpnService.SERVICE_META_DATA_SUPPORTS_ALWAYS_ON, true) == false }
             }
             .map { (_, services) -> ApplicationInfoWrapper(services[0].applicationInfo, packages) }
-            .sortedBy { it.label }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label.orEmpty() })
     }
 
     fun alwaysOnVpnPackage(context: Context): String? = policy(context).getAlwaysOnVpnPackage(admin(context))
@@ -165,14 +166,12 @@ object WorkSecurity {
 
     @Suppress("DEPRECATION")
     fun setCalendarPackages(context: Context, packages: List<String>): Boolean {
-        require(packages.all { PACKAGE_NAME.matches(it) }) { "Invalid package name" }
+        require(packages.all { BackupPayload.isPackageName(it) }) { "Invalid package name" }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
         // Never null, which would allow every personal app.
         policy(context).setCrossProfileCalendarPackages(admin(context), packages.toSet())
         return calendarPackages(context)?.toSet() == packages.toSet()
     }
-
-    private val PACKAGE_NAME = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
 
     fun permissionPolicy(context: Context): Int = policy(context).getPermissionPolicy(admin(context))
 

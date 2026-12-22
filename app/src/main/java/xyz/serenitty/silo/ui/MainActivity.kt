@@ -5,14 +5,12 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.drawable.Icon
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.RemoteException
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.result.launch
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import xyz.serenitty.silo.R
@@ -32,26 +30,23 @@ internal enum class StartAction {
     // reply from its confirmed endpoint finishes setup (MainActivity.onAppServiceChanged).
     CONFIRM_SETUP,
 
-    // Android finished provisioning, but the work profile isn't reachable yet.
-    RESUME_SETUP,
-    START_SETUP,
+    // Setup hasn't started, or Android finished provisioning but the work profile isn't reachable yet.
+    SETUP,
 }
 
 internal fun startAction(hasSetup: Boolean, settingUp: Boolean, provisioned: () -> Boolean): StartAction = when {
     hasSetup && !settingUp -> StartAction.CONNECT
     provisioned() -> StartAction.CONFIRM_SETUP
-    settingUp -> StartAction.RESUME_SETUP
-    else -> StartAction.START_SETUP
+    else -> StartAction.SETUP
 }
 
 class MainActivity : AppCompatActivity() {
-    private val startSetup = registerForActivityResult(SetupWizardActivity.SetupWizardContract()) { setupWizardCb(it) }
-    private val resumeSetup = registerForActivityResult(SetupWizardActivity.ResumeSetupContract()) { setupWizardCb(it) }
-    private val selectApk = registerForActivityResult(
-        Utility.ActivityResultContractInputWrapper<Array<String>, Uri?, ActivityResultContracts.OpenDocument>(
-            ActivityResultContracts.OpenDocument(), arrayOf("application/vnd.android.package-archive"),
-        )
-    ) { uri -> if (uri != null) connection?.installApk(uri) }
+    private val setup = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        setupWizardCb(it.resultCode == RESULT_OK)
+    }
+    private val selectApk = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) connection?.installApk(uri)
+    }
     private val settings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         // Settings lost the work service. Open it again once this activity has reconnected.
         if (it.resultCode == SettingsActivity.RESULT_WORK_DISCONNECTED) {
@@ -112,13 +107,9 @@ class MainActivity : AppCompatActivity() {
                 connection?.startWorkOnNextLaunch()
                 connect()
             }
-            StartAction.RESUME_SETUP -> {
+            StartAction.SETUP -> {
                 setupPending = true
-                resumeSetup.launch()
-            }
-            StartAction.START_SETUP -> {
-                setupPending = true
-                startSetup.launch()
+                setup.launch(Intent(this, SetupWizardActivity::class.java))
             }
         }
     }
@@ -229,9 +220,7 @@ class MainActivity : AppCompatActivity() {
         thread {
             val result = try {
                 work.unfreezeAllApps()
-            } catch (e: RemoteException) {
-                null
-            } catch (e: RuntimeException) {
+            } catch (e: Exception) {
                 null
             }
             ContextCompat.getMainExecutor(app).execute {
@@ -264,7 +253,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun installApkToWork() {
-        if (isServiceAlive(connection?.workService)) selectApk.launch(null)
+        if (isServiceAlive(connection?.workService)) selectApk.launch(arrayOf("application/vnd.android.package-archive"))
     }
 
     fun setShowAll(showAll: Boolean) {

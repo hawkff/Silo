@@ -134,6 +134,24 @@ class FileShuttleServiceTest {
     }
 
     @Test
+    fun aLargeFolderIsListedInPages() {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+        val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        val dir = File(downloads, "silo-test-${UUID.randomUUID()}")
+        assertTrue(dir.mkdir())
+        try {
+            val names = (0..FileShuttleService.PAGE_FILES).map { "file$it" }.onEach { assertTrue(File(dir, it).createNewFile()) }
+            val shuttle = IFileShuttleService.Stub.asInterface(binder)
+            val pages = generateSequence(0) { it + FileShuttleService.PAGE_FILES }
+                .map { shuttle.loadFiles(dir.path, it) }.takeWhile { it != null }.toList()
+            assertEquals(listOf(FileShuttleService.PAGE_FILES, 1), pages.map { it.size })
+            assertEquals(names.toSet(), pages.flatten().map { (it as Map<*, *>)[Document.COLUMN_DISPLAY_NAME] }.toSet())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun aBinderKeptFromADestroyedInstanceCannotStopANewerOne() {
         val old = IFileShuttleService.Stub.asInterface(binder)
         context.unbindService(connection)

@@ -20,13 +20,6 @@ enum class ThemeMode(@StringRes val label: Int, val nightMode: Int) {
 
 /** Appearance preferences of this profile, observable from Compose. */
 class AppearanceSettings internal constructor(private val prefs: SharedPreferences) {
-    init {
-        // The Silo palette was removed; its users get the new default, Material You.
-        if (prefs.getString("palette", null) == "SILO") prefs.edit { putString("palette", Palette.MATERIAL_YOU.name) }
-        // The light glass option was removed; its glass gets the default tint.
-        if (prefs.contains("glass_light")) prefs.edit { remove("glass_light") }
-    }
-
     var themeMode by enumPref("theme_mode", ThemeMode.SYSTEM) { AppCompatDelegate.setDefaultNightMode(it.nightMode) }
     var palette by enumPref("palette", Palette.MATERIAL_YOU)
     var pureBlack by booleanPref("pure_black", false)
@@ -72,7 +65,6 @@ class AppearanceSettings internal constructor(private val prefs: SharedPreferenc
         @Volatile
         private var instance: AppearanceSettings? = null
 
-        @JvmStatic
         fun get(context: Context): AppearanceSettings = instance ?: synchronized(this) {
             instance ?: AppearanceSettings(
                 context.applicationContext.getSharedPreferences("appearance", Context.MODE_PRIVATE)

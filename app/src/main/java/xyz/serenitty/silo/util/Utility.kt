@@ -2,7 +2,6 @@ package xyz.serenitty.silo.util
 
 import android.annotation.TargetApi
 import android.app.AppOpsManager
-import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.admin.DevicePolicyManager
@@ -16,9 +15,6 @@ import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
@@ -31,8 +27,9 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContract
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import androidx.core.net.toUri
 import xyz.serenitty.silo.R
 import xyz.serenitty.silo.receivers.ShelterDeviceAdminReceiver
@@ -41,10 +38,6 @@ import xyz.serenitty.silo.ui.CrossProfileLinkActivity
 import xyz.serenitty.silo.ui.DummyActivity
 import xyz.serenitty.silo.ui.LauncherIcon
 import xyz.serenitty.silo.ui.MainActivity
-import java.io.FileDescriptor
-import java.io.IOException
-import java.io.InputStream
-import java.io.OutputStream
 
 object Utility {
     // The system sends this to registered receivers; its constant is not in the public SDK.
@@ -54,15 +47,11 @@ object Utility {
     private val pickingPolicy = CrossProfilePickingPolicy()
     private var pickingRestrictionsReceiver: BroadcastReceiver? = null
     private var workPolicyRebuildAttempted = false
-    // A failed SharedPreferences commit can still change the value in memory.
-    private var pickerOptInToRestore: Boolean? = null
 
     // Determine if the current app is the owner of the current profile
-    @JvmStatic
     fun isProfileOwner(context: Context): Boolean =
         context.getSystemService(DevicePolicyManager::class.java)!!.isProfileOwnerApp(context.packageName)
 
-    @JvmStatic
     fun isWorkProfileOwner(context: Context): Boolean {
         val policy = context.getSystemService(DevicePolicyManager::class.java)
         return policy != null && policy.isProfileOwnerApp(context.packageName)
@@ -76,11 +65,9 @@ object Utility {
     private fun isSiloAppId(uid: Int): Boolean = uid % PER_USER_RANGE == Process.myUid() % PER_USER_RANGE
 
     // Silo's own UID in [user].
-    @JvmStatic
     fun isSiloUid(uid: Int, user: UserHandle?): Boolean = isSiloAppId(uid) && UserHandle.getUserHandleForUid(uid) == user
 
     // The other profile's user from its saved serial, or null if none is saved or it no longer exists.
-    @JvmStatic
     fun pairedProfile(context: Context): UserHandle? {
         val key = if (isWorkProfileOwner(context)) LocalStorageManager.PREF_PARENT_PROFILE_SERIAL
             else LocalStorageManager.PREF_WORK_PROFILE_SERIAL
@@ -89,7 +76,6 @@ object Utility {
     }
 
     // Silo in exactly the paired profile: never this profile, another profile, or an unknown pairing.
-    @JvmStatic
     fun isPairedSilo(context: Context, uid: Int): Boolean =
         isPairedSilo(uid, pairedProfile(context), Process.myUserHandle())
 
@@ -97,25 +83,19 @@ object Utility {
         paired != null && paired != self && isSiloUid(uid, paired)
 
     // A sibling profile running the same APK is not necessarily our paired endpoint.
-    @JvmStatic
     fun isSiloCaller(context: Context, uid: Int): Boolean =
         uid == Process.myUid() || (isSiloAppId(uid) && isPairedSilo(context, uid))
-
-    @JvmStatic
-    fun stringJoin(delimiter: String, list: Array<String>): String = list.joinToString(delimiter)
 
     // Affiliate an Intent to another profile (i.e. the Work profile that we manage)
     // This method cares nothing about if the other profile even exists.
     // When there is no other profile, this method throws an IllegalStateException
     // which can be caught and resolved.
-    @JvmStatic
     fun transferIntentToProfile(context: Context, intent: Intent) {
         transferIntentToProfileUnsigned(context, intent)
         // Add signature
         AuthenticationUtility.signIntent(intent)
     }
 
-    @JvmStatic
     fun transferIntentToProfileUnsigned(context: Context, intent: Intent) {
         // Cross-profile matches are represented by a platform forwarder, not by the peer app.
         val forwarder = context.packageManager.queryIntentActivities(intent, 0)
@@ -124,7 +104,6 @@ object Utility {
         intent.component = ComponentName(forwarder.activityInfo.packageName, forwarder.activityInfo.name)
     }
 
-    @JvmStatic
     fun hasWorkProfileRoute(context: Context): Boolean = hasProfileRoute(context, Intent(DummyActivity.TRY_START_SERVICE))
 
     // Whether Android forwards [intent] to the other profile.
@@ -144,7 +123,6 @@ object Utility {
         }
     }
 
-    @JvmStatic
     fun watchCrossProfilePickingRestrictions(context: Context): Unit = synchronized(policyLock) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || pickingRestrictionsReceiver != null) return@synchronized
         val app = context.applicationContext
@@ -188,7 +166,6 @@ object Utility {
     }
 
     // Enforce policies and configurations in the work profile
-    @JvmStatic
     fun enforceWorkProfilePolicies(context: Context): Unit = synchronized(policyLock) {
         // The process may have started before becoming profile owner during enrollment.
         watchCrossProfilePickingRestrictions(context)
@@ -212,8 +189,9 @@ object Utility {
         try {
             pickingPolicy.apply {
                 val state = rebuildWorkProfilePolicies(context, enabled)
-                pickerOptInToRestore = previous
-                saveCrossProfilePickingOptIn(enabled)
+                check(LocalStorageManager.getInstance().saveBoolean(LocalStorageManager.PREF_CROSS_PROFILE_PICKING, enabled)) {
+                    "Could not save the work-profile picker setting"
+                }
                 state
             }
         } catch (failure: RuntimeException) {
@@ -227,32 +205,11 @@ object Utility {
         confirmedCrossProfilePickingState(context, enabled)
     }
 
-    private fun crossProfilePickingOptIn(): Boolean = pickerOptInToRestore
-        ?: LocalStorageManager.getInstance().getBoolean(LocalStorageManager.PREF_CROSS_PROFILE_PICKING)
+    private fun crossProfilePickingOptIn(): Boolean =
+        LocalStorageManager.getInstance().getBoolean(LocalStorageManager.PREF_CROSS_PROFILE_PICKING)
 
-    private fun saveCrossProfilePickingOptIn(enabled: Boolean) {
-        check(LocalStorageManager.getInstance().saveCrossProfilePicking(enabled)) {
-            "Could not save the work-profile picker setting"
-        }
-        pickerOptInToRestore = null
-    }
-
-    private fun reapplyWorkProfilePolicies(context: Context, enabled: Boolean) {
-        pickingPolicy.apply {
-            try {
-                if (pickerOptInToRestore != null) saveCrossProfilePickingOptIn(enabled)
-            } catch (failure: RuntimeException) {
-                // Even if we cannot restore the saved opt-in, try to restore the routes.
-                try {
-                    rebuildWorkProfilePolicies(context, enabled)
-                } catch (rebuildFailure: RuntimeException) {
-                    failure.addSuppressed(rebuildFailure)
-                }
-                throw failure
-            }
-            rebuildWorkProfilePolicies(context, enabled)
-        }
-    }
+    private fun reapplyWorkProfilePolicies(context: Context, enabled: Boolean) =
+        pickingPolicy.apply { rebuildWorkProfilePolicies(context, enabled) }
 
     private fun confirmedCrossProfilePickingState(context: Context, enabled: Boolean): Int {
         val state = CrossProfilePickingPolicy.stateFor(enabled, isShareIntoWorkRestricted(context))
@@ -302,9 +259,7 @@ object Utility {
         fun allow(filter: IntentFilter, flags: Int) = manager.addCrossProfileIntentFilter(adminComponent, filter, flags)
 
         // Hide the launcher without interrupting profile finalization.
-        context.packageManager.setComponentEnabledSetting(
-            ComponentName(context.applicationContext, MainActivity::class.java),
-            PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+        setComponentEnabled(context, ComponentName(context, MainActivity::class.java), false)
         // Aliases resolve by their own enabled state, not MainActivity's.
         LauncherIcon.disableAll(context)
 
@@ -452,10 +407,13 @@ object Utility {
     internal fun isLinkActivityEnabled(context: Context): Boolean =
         context.packageManager.getComponentEnabledSetting(linkActivity(context)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
 
-    internal fun setLinkActivityEnabled(context: Context, enabled: Boolean) = context.packageManager.setComponentEnabledSetting(
-        linkActivity(context),
-        if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-        PackageManager.DONT_KILL_APP)
+    internal fun setLinkActivityEnabled(context: Context, enabled: Boolean) =
+        setComponentEnabled(context, linkActivity(context), enabled)
+
+    internal fun setComponentEnabled(context: Context, component: ComponentName, enabled: Boolean) =
+        context.packageManager.setComponentEnabledSetting(component,
+            if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP)
 
     /**
      * An update keeps the routes of the older build until the next policy rebuild, so the work profile rebuilds once
@@ -463,7 +421,6 @@ object Utility {
      * the profiles, so an unfinished setup doesn't publish its routes early. Under the rebuild's lock, so a caller
      * waiting on another rebuild sees its result.
      */
-    @JvmStatic
     fun reconcileWorkPoliciesAfterUpdate(context: Context): Unit = synchronized(policyLock) {
         val storage = LocalStorageManager.getInstance()
         try {
@@ -496,30 +453,16 @@ object Utility {
             || links and IShelterService.LINKS_WORK_TO_PERSONAL_SUSPENDED == 0)
     }
 
-    // Detect if the device is MIUI
-    @JvmStatic
-    fun isMIUI(): Boolean = try {
-        val proc = Runtime.getRuntime().exec("getprop ro.miui.ui.version.name")
-        proc.inputStream.bufferedReader().readLine()!!.trim().isNotEmpty()
-    } catch (e: Exception) {
-        false
+    // Asked once: it starts a process, and the answer never changes.
+    val isMIUI: Boolean by lazy {
+        try {
+            Runtime.getRuntime().exec("getprop ro.miui.ui.version.name").inputStream.bufferedReader()
+                .use { it.readLine() }.isNotBlank()
+        } catch (e: Exception) {
+            false
+        }
     }
 
-    // From <https://stackoverflow.com/questions/3035692/how-to-convert-a-drawable-to-a-bitmap>
-    @JvmStatic
-    fun drawableToBitmap(drawable: Drawable): Bitmap {
-        if (drawable is BitmapDrawable) return drawable.bitmap
-
-        val width = drawable.intrinsicWidth.coerceAtLeast(1)
-        val height = drawable.intrinsicHeight.coerceAtLeast(1)
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        drawable.setBounds(0, 0, canvas.width, canvas.height)
-        drawable.draw(canvas)
-        return bitmap
-    }
-
-    @JvmStatic
     fun killShelterServices(serviceMain: IShelterService?, serviceWork: IShelterService?) {
         // Ensure that all our other services are killed at this point
         try {
@@ -535,7 +478,6 @@ object Utility {
         }
     }
 
-    @JvmStatic
     fun createLauncherShortcut(context: Context, launchIntent: Intent, icon: Icon, id: String, label: String) {
         if (!AuthenticationUtility.issueShortcutCredential(launchIntent)) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -564,75 +506,38 @@ object Utility {
             @Suppress("DEPRECATION")
             shortcutIntent.putExtra(Intent.EXTRA_SHORTCUT_INTENT, launchIntent)
                 .putExtra(Intent.EXTRA_SHORTCUT_NAME, label)
-                .putExtra(Intent.EXTRA_SHORTCUT_ICON, drawableToBitmap(icon.loadDrawable(context)!!))
+                .putExtra(Intent.EXTRA_SHORTCUT_ICON, icon.loadDrawable(context)!!.toBitmap())
             context.sendBroadcast(shortcutIntent)
             Toast.makeText(context, R.string.shortcut_create_success, Toast.LENGTH_SHORT).show()
         }
     }
 
-    // Functions to load scaled down version of Bitmap
-    // from <https://developer.android.com/topic/performance/graphics/load-bitmap>
-    @JvmStatic
-    fun calculateInSampleSize(options: BitmapFactory.Options, reqWidth: Int, reqHeight: Int): Int {
-        // Raw height and width of image
-        val height = options.outHeight
-        val width = options.outWidth
-        var inSampleSize = 1
-
-        if (height > reqHeight || width > reqWidth) {
-            val halfHeight = height / 2
-            val halfWidth = width / 2
-
-            // Bound the longest edge, including panoramic images.
-            while (halfHeight / inSampleSize >= reqHeight || halfWidth / inSampleSize >= reqWidth) {
-                inSampleSize *= 2
-            }
+    // From <https://developer.android.com/topic/performance/graphics/load-bitmap>
+    fun decodeSampledBitmap(filePath: String, reqWidth: Int, reqHeight: Int): Bitmap? {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(filePath, options)
+        options.inSampleSize = 1
+        // Bound the longest edge, including panoramic images.
+        while (options.outHeight / 2 / options.inSampleSize >= reqHeight || options.outWidth / 2 / options.inSampleSize >= reqWidth) {
+            options.inSampleSize *= 2
         }
-        return inSampleSize
-    }
-
-    @JvmStatic
-    fun decodeSampledBitmap(filePath: String, reqWidth: Int, reqHeight: Int): Bitmap? =
-        decodeSampled(reqWidth, reqHeight) { BitmapFactory.decodeFile(filePath, it) }
-
-    @JvmStatic
-    fun decodeSampledBitmap(fd: FileDescriptor, reqWidth: Int, reqHeight: Int): Bitmap? =
-        decodeSampled(reqWidth, reqHeight) { BitmapFactory.decodeFileDescriptor(fd, null, it) }
-
-    private inline fun decodeSampled(reqWidth: Int, reqHeight: Int, decode: (BitmapFactory.Options) -> Bitmap?): Bitmap? {
-        // First decode with inJustDecodeBounds=true to check dimensions
-        val options = BitmapFactory.Options()
-        options.inJustDecodeBounds = true
-        decode(options)
-        options.inSampleSize = calculateInSampleSize(options, reqWidth, reqHeight)
         options.inJustDecodeBounds = false
-        return decode(options)
-    }
-
-    // Get file's extension name
-    @JvmStatic
-    fun getFileExtension(filePath: String): String? {
-        val index = filePath.lastIndexOf('.')
-        return if (index > 0) filePath.substring(index + 1) else null
+        return BitmapFactory.decodeFile(filePath, options)
     }
 
     // Check if USAGE_STATS is granted
-    @JvmStatic
     fun checkUsageStatsPermission(context: Context): Boolean =
         checkSpecialAccessPermission(context, AppOpsManager.OPSTR_GET_USAGE_STATS)
 
     // Check if SYSTEM_ALERT_WINDOW is granted
-    @JvmStatic
     fun checkSystemAlertPermission(context: Context): Boolean =
         checkSpecialAccessPermission(context, AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW)
 
     // Check if all file access r/w is granted
-    @JvmStatic
     @TargetApi(Build.VERSION_CODES.R)
     fun checkAllFileAccessPermission(): Boolean = Environment.isExternalStorageManager()
 
     // Check special access permission through AppOps
-    @JvmStatic
     fun checkSpecialAccessPermission(context: Context, name: String): Boolean {
         val appops = context.getSystemService(AppOpsManager::class.java)!!
         @Suppress("DEPRECATION")
@@ -640,84 +545,32 @@ object Utility {
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    // Pipe an InputStream to OutputStream
-    @JvmStatic
-    @Throws(IOException::class)
-    fun pipe(input: InputStream, output: OutputStream) {
-        input.copyTo(output, 65536)
+    // Whether a notification on [channelId] would show. A channel not created yet does not block it.
+    fun canNotify(context: Context, channelId: String): Boolean {
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        if (notifications == null || !notifications.areNotificationsEnabled()) return false
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.O
+            || notifications.getNotificationChannel(channelId)?.importance != NotificationManager.IMPORTANCE_NONE
     }
 
-    // Utilities to build notifications for cross-version compatibility
-    private const val NOTIFICATION_CHANNEL_ID = "ShelterService"
-    private const val NOTIFICATION_CHANNEL_IMPORTANT = "ShelterService-Important"
-
-    @JvmStatic
-    fun buildNotification(context: Context, ticker: String, title: String, desc: String, icon: Int): Notification =
-        buildNotification(context, false, ticker, title, desc, icon)
-
-    @JvmStatic
+    // A silent notification for Silo's services, or an [important] one that needs the user.
     fun buildNotification(
-        context: Context, important: Boolean, ticker: String, title: String, desc: String, icon: Int,
-    ): Notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        buildNotificationOreo(context, important, ticker, title, desc, icon)
-    } else {
-        buildNotificationLollipop(context, important, ticker, title, desc, icon)
-    }
-
-    @Suppress("DEPRECATION")
-    private fun buildNotificationLollipop(
-        context: Context, important: Boolean, ticker: String, title: String, desc: String, icon: Int,
-    ): Notification = Notification.Builder(context)
-        .setTicker(ticker)
-        .setContentTitle(title)
-        .setContentText(desc)
-        .setSmallIcon(icon)
-        .setPriority(if (important) Notification.PRIORITY_MAX else Notification.PRIORITY_MIN)
-        .build()
-
-    @TargetApi(Build.VERSION_CODES.O)
-    private fun buildNotificationOreo(
-        context: Context, important: Boolean, ticker: String, title: String, desc: String, icon: Int,
-    ): Notification {
-        val id = if (important) NOTIFICATION_CHANNEL_IMPORTANT else NOTIFICATION_CHANNEL_ID
-        // Android O and later: Notification Channel
-        val nm = context.getSystemService(NotificationManager::class.java)!!
-        if (nm.getNotificationChannel(id) == null) {
-            nm.createNotificationChannel(NotificationChannel(
-                id,
+        context: Context, title: String, desc: String, icon: Int, important: Boolean = false,
+    ): NotificationCompat.Builder {
+        val id = if (important) "ShelterService-Important" else "ShelterService"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(id,
                 context.getString(if (important) R.string.notifications_important else R.string.app_name),
-                if (important) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_MIN))
+                if (important) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_MIN)
+            channel.enableVibration(important)
+            context.getSystemService(NotificationManager::class.java)!!.createNotificationChannel(channel)
         }
-
-        // Disable everything: do not disturb the user
-        val chan = nm.getNotificationChannel(id)
-        if (!important) {
-            chan.enableVibration(false)
-            chan.enableLights(false)
-            chan.importance = NotificationManager.IMPORTANCE_MIN
-        } else {
-            chan.enableVibration(true)
-            chan.importance = NotificationManager.IMPORTANCE_HIGH
-        }
-        nm.createNotificationChannel(chan)
-
-        // Create foreground notification to keep the service alive
-        return Notification.Builder(context, id)
-            .setTicker(ticker)
+        return NotificationCompat.Builder(context, id)
+            .setTicker(title)
             .setContentTitle(title)
             .setContentText(desc)
             .setSmallIcon(icon)
-            .build()
-    }
-
-    // A wrapper over arbitrary ActivityResultContract that provides
-    // hardcoded input parameters and do not accept input with launch()
-    class ActivityResultContractInputWrapper<I, O, T : ActivityResultContract<I, O>>(
-        private val inner: T,
-        private val input: I,
-    ) : ActivityResultContract<Void?, O>() {
-        override fun createIntent(context: Context, input: Void?): Intent = inner.createIntent(context, this.input)
-
-        override fun parseResult(resultCode: Int, intent: Intent?): O = inner.parseResult(resultCode, intent)
+            .setShowWhen(false)
+            .setPriority(if (important) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_MIN)
     }
 }

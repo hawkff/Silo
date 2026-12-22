@@ -33,13 +33,11 @@ class ShelterDeviceAdminReceiver : DeviceAdminReceiver() {
         i.flags = Intent.FLAG_ACTIVITY_NEW_TASK
         // Delegate starting activity to notification to work around background limitations
         // And also maybe this will fix bugs on stupid custom OSes like MIUI / EMUI
-        val notification = Utility.buildNotification(context, true,
-            "shelter-finish-provision",
-            context.getString(R.string.finish_provision_title),
-            context.getString(R.string.finish_provision_desc),
-            R.drawable.ic_notification_white_24dp)
-        notification.contentIntent = PendingIntent.getActivity(context, 0, i,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification = Utility.buildNotification(context, context.getString(R.string.finish_provision_title),
+            context.getString(R.string.finish_provision_desc), R.drawable.ic_notification_white_24dp, important = true)
+            .setContentIntent(PendingIntent.getActivity(context, 0, i,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .build()
         // FinalizeActivity dismisses it only after the completion launch is accepted.
         context.getSystemService(NotificationManager::class.java)!!.notify(NOTIFICATION_ID, notification)
     }
@@ -47,7 +45,6 @@ class ShelterDeviceAdminReceiver : DeviceAdminReceiver() {
     companion object {
         private const val NOTIFICATION_ID = 114514
 
-        @JvmStatic
         fun cancelProvisioningNotification(context: Context) {
             context.getSystemService(NotificationManager::class.java)!!.cancel(NOTIFICATION_ID)
         }

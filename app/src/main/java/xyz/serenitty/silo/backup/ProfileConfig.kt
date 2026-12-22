@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.os.RemoteException
 import android.os.ResultReceiver
 import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
@@ -67,7 +66,7 @@ private fun SettingChange.widening(): Sharing? = when (key) {
  * Silo's configuration in both profiles: this profile's settings and auto-freeze list, and through [workService]
  * the work apps, their freeze notifications, the cross-profile allowlists and the picker policy.
  */
-class ProfileConfig(private val context: Context, private val workService: IShelterService) : ConfigSource, ConfigSink {
+class ProfileConfig(private val context: Context, private val workService: IShelterService) : ConfigSource {
     private val settings = SettingsManager.getInstance()
     private val storage = LocalStorageManager.getInstance()
 
@@ -94,7 +93,7 @@ class ProfileConfig(private val context: Context, private val workService: IShel
     }
 
     /** Compares [payload] with the current state of both profiles; changes nothing. */
-    override suspend fun plan(payload: BackupPayload): ImportPlan = fromWork {
+    suspend fun plan(payload: BackupPayload): ImportPlan = fromWork {
         val work = workState(showAll = true)
         val installed = work.installedPackages()
         val current = currentSettings()
@@ -129,7 +128,7 @@ class ProfileConfig(private val context: Context, private val workService: IShel
      * work profile changes nothing. A setting that needs an access Silo lacks, or that the work profile does not
      * confirm, is reported.
      */
-    override suspend fun apply(plan: ImportPlan, allowed: Set<Sharing>): ImportResult {
+    suspend fun apply(plan: ImportPlan, allowed: Set<Sharing>): ImportResult {
         val payload = plan.payload
         val work = fromWork { workState(showAll = true) }
         val notApplied = LinkedHashSet<Int>()
@@ -256,7 +255,7 @@ class ProfileConfig(private val context: Context, private val workService: IShel
     }
 
     private fun autoFreezeList(): Set<String> =
-        storage.getStringList(LocalStorageManager.PREF_AUTO_FREEZE_LIST_WORK_PROFILE).filterTo(LinkedHashSet()) { it.isNotEmpty() }
+        storage.getStringList(LocalStorageManager.PREF_AUTO_FREEZE_LIST_WORK_PROFILE).toSet()
 
     private fun AppListState.RefreshResult.installedPackages(): Set<String> = apps
         .filter { it.isInstalled }.mapTo(LinkedHashSet()) { it.packageName }
@@ -297,11 +296,9 @@ class ProfileConfig(private val context: Context, private val workService: IShel
         /** Runs [block] and reports any failure to reach the work profile as [BackupError.WORK_PROFILE_UNAVAILABLE]. */
         inline fun <T> fromWork(block: () -> T): T = try {
             block()
-        } catch (e: RemoteException) {
-            throw workUnavailable(e)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: RuntimeException) {
+        } catch (e: Exception) {
             throw workUnavailable(e)
         }
 
@@ -309,11 +306,9 @@ class ProfileConfig(private val context: Context, private val workService: IShel
         inline fun attempt(item: Int, notApplied: MutableSet<Int>, block: () -> Boolean) {
             val applied = try {
                 block()
-            } catch (e: RemoteException) {
-                false
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: RuntimeException) {
+            } catch (e: Exception) {
                 false
             }
             if (!applied) notApplied += item

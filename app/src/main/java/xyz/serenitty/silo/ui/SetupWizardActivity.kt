@@ -1,10 +1,8 @@
 package xyz.serenitty.silo.ui
 
-import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -14,7 +12,6 @@ import android.os.UserManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
@@ -280,22 +277,7 @@ class SetupWizardActivity : AppCompatActivity() {
             && policyManager.isProvisioningAllowed(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE)
     }
 
-    class SetupWizardContract : ActivityResultContract<Unit, Boolean>() {
-        override fun createIntent(context: Context, input: Unit) = Intent(context, SetupWizardActivity::class.java)
-
-        override fun parseResult(resultCode: Int, intent: Intent?) = resultCode == Activity.RESULT_OK
-    }
-
-    class ResumeSetupContract : ActivityResultContract<Unit, Boolean>() {
-        override fun createIntent(context: Context, input: Unit) =
-            Intent(context, SetupWizardActivity::class.java).setAction(ACTION_RESUME_SETUP)
-
-        override fun parseResult(resultCode: Int, intent: Intent?) = resultCode == Activity.RESULT_OK
-    }
-
     companion object {
-        // MainActivity resumes here when Android returned success but the profile route is not ready.
-        const val ACTION_RESUME_SETUP = BuildConfig.APPLICATION_ID + ".RESUME_SETUP"
         const val ACTION_PROFILE_PROVISIONED = BuildConfig.APPLICATION_ID + ".PROFILE_PROVISIONED"
         private const val STATE_STEP = "setup_step"
     }

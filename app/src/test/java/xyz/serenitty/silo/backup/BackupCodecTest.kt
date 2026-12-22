@@ -69,7 +69,7 @@ class BackupCodecTest {
         val input = object : ByteArrayInputStream(byteArrayOf(1)) {
             override fun read(bytes: ByteArray, offset: Int, length: Int): Int = 0
         }
-        assertError(BackupError.MALFORMED) { BackupCodec.read(input, null) }
+        assertError(BackupError.MALFORMED) { input.readAtMost(10) }
     }
 
     @Test
@@ -88,7 +88,7 @@ class BackupCodecTest {
     fun encryptedRoundTripWithDefaultParameters() {
         val bytes = BackupCodec.encodeEncrypted(payload, password)
         assertFalse(bytes.decodeToString().contains("org.example.mail"))
-        val preview = BackupCodec.read(ByteArrayInputStream(bytes), password)
+        val preview = BackupCodec.decode(bytes, password)
         assertTrue(preview.encrypted)
         assertEquals(payload, preview.payload)
     }
@@ -270,7 +270,6 @@ class BackupCodecTest {
     fun oversizedFileFails() {
         val oversized = ByteArray(BackupCodec.MAX_FILE_BYTES + 1) { ' '.code.toByte() }
         assertError(BackupError.TOO_LARGE) { BackupCodec.decode(oversized, null) }
-        assertError(BackupError.TOO_LARGE) { BackupCodec.read(ByteArrayInputStream(oversized), null) }
     }
 
     @Test

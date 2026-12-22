@@ -1,6 +1,5 @@
 package xyz.serenitty.silo.services
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -221,15 +220,7 @@ object PermissionWatcher {
             context.getString(R.string.permission_watcher_channel), NotificationManager.IMPORTANCE_DEFAULT))
     }
 
-    private fun canNotify(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-            && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
-        val notifications = context.getSystemService(NotificationManager::class.java)
-        if (notifications == null || !notifications.areNotificationsEnabled()) return false
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
-        val channel = notifications.getNotificationChannel(CHANNEL_ID)
-        return channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
-    }
+    private fun canNotify(context: Context) = Utility.canNotify(context, CHANNEL_ID)
 
     // Whether the notification was posted.
     private fun post(context: Context, notifications: NotificationManager, install: String, permission: String): Boolean {
@@ -297,10 +288,8 @@ object PermissionWatcher {
     }
 
     // Under the lock, so turning the watcher off waits for a denial already running and stops later ones.
-    private fun deny(context: Context, packageName: String, permission: String, generation: Long, firstInstallTime: Long) =
-        synchronized(this) { denyLocked(context, packageName, permission, generation, firstInstallTime) }
-
-    private fun denyLocked(context: Context, packageName: String, permission: String, generation: Long, firstInstallTime: Long) {
+    @Synchronized
+    private fun deny(context: Context, packageName: String, permission: String, generation: Long, firstInstallTime: Long) {
         val current = try {
             generation != 0L && generation == generation() && Utility.isWorkProfileOwner(context)
                 && context.packageManager.getPackageInfo(packageName, PackageManager.MATCH_UNINSTALLED_PACKAGES)
