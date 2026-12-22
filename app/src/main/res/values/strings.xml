@@ -97,6 +97,7 @@
     <string name="install_result_unconfirmed">Android didn’t confirm whether the install or uninstall finished. Check the app list before you try again.</string>
     <string name="request_busy">Silo is still finishing another request. Try again when it’s done.</string>
     <string name="install_not_an_apk">Can’t install this file. Choose an APK, .apks, .xapk or .apkm file.</string>
+    <string name="install_archive_unknown_size">Silo can’t check that this file is complete. Save it on this device, then choose the copy.</string>
     <string name="install_app_to_profile_failed">Couldn’t send the APK to the work profile. Make sure the work profile is on, then choose the file again.</string>
     <string name="show_all">Show all apps</string>
     <string name="show_all_warning">Changing apps that this list normally hides can crash them or cause other problems. This option helps when a modified Android version leaves needed system apps turned off in the work profile. Continue at your own risk.</string>

@@ -601,7 +601,13 @@ class WorkConnectionState(
             val apk = try {
                 val archive = context.contentResolver.openInputStream(uri)!!.use(::isApkArchive)
                     ?: return R.string.install_not_an_apk
-                UriForwardProxy(context, uri, archive)
+                UriForwardProxy(context, uri, archive).also {
+                    // Work refuses an archive it can't check for missing APKs.
+                    if (archive && it.size < 0) {
+                        it.close()
+                        return R.string.install_archive_unknown_size
+                    }
+                }
             } catch (e: Exception) {
                 return R.string.install_app_to_profile_failed
             }
