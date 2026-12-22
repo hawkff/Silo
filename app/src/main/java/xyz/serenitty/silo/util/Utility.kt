@@ -453,6 +453,38 @@ object Utility {
             || links and IShelterService.LINKS_WORK_TO_PERSONAL_SUSPENDED == 0)
     }
 
+    /**
+     * Unfreezes [packageNames] and returns the ones Android refused. Android saves the policy at once, but the apps'
+     * state up to 10 seconds later. If the phone loses power in between, Android 14 finds the two at odds and crashes
+     * each time it starts, so this saves the state right away. Every unfreeze must go through here.
+     */
+    fun unfreeze(context: Context, packageNames: Collection<String>): List<String> {
+        val policy = context.getSystemService(DevicePolicyManager::class.java)!!
+        val admin = ComponentName(context, ShelterDeviceAdminReceiver::class.java)
+        try {
+            return packageNames.filterNot {
+                try {
+                    policy.setApplicationHidden(admin, it, false)
+                } catch (e: RuntimeException) {
+                    false
+                }
+            }
+        } finally {
+            savePackageState(context)
+        }
+    }
+
+    // Android offers this only with a change to a component, so an unused one goes back and forth.
+    internal fun savePackageState(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val packages = context.packageManager
+        val marker = ComponentName(context, "xyz.serenitty.silo.StateMarker")
+        val disabled = packages.getComponentEnabledSetting(marker) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        packages.setComponentEnabledSetting(marker,
+            if (disabled) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP or PackageManager.SYNCHRONOUS)
+    }
+
     // Asked once: it starts a process, and the answer never changes.
     val isMIUI: Boolean by lazy {
         try {
@@ -553,11 +585,13 @@ object Utility {
             || notifications.getNotificationChannel(channelId)?.importance != NotificationManager.IMPORTANCE_NONE
     }
 
+    const val IMPORTANT_CHANNEL = "ShelterService-Important"
+
     // A silent notification for Silo's services, or an [important] one that needs the user.
     fun buildNotification(
         context: Context, title: String, desc: String, icon: Int, important: Boolean = false,
     ): NotificationCompat.Builder {
-        val id = if (important) "ShelterService-Important" else "ShelterService"
+        val id = if (important) IMPORTANT_CHANNEL else "ShelterService"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(id,
                 context.getString(if (important) R.string.notifications_important else R.string.app_name),

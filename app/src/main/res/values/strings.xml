@@ -68,6 +68,11 @@
     <string name="create_unfreeze_shortcut">Add unfreeze and launch shortcut</string>
     <string name="unfreeze_and_launch">Unfreeze and launch</string>
     <string name="auto_freeze">Auto freeze</string>
+    <string name="restart_freeze">Keep frozen after restart</string>
+    <string name="restart_freeze_confirm_title">Keep %s frozen after each restart?</string>
+    <string name="restart_freeze_confirm_text">Use this with a firewall that loses its rules when the phone restarts, such as ShizuWall. Silo freezes the app before you first unlock the phone and notifies you. Turn your firewall on, then unfreeze the app.\n\n<b>Silo can’t see whether the firewall is on.</b> An app that Android lets run before the first unlock, such as an alarm clock, may connect before Silo freezes it.</string>
+    <string name="restart_freeze_title">Work apps are frozen after the restart</string>
+    <string name="restart_freeze_text">%s. Turn on your firewall first, then unfreeze them.</string>
     <string name="allow_cross_profile_widgets">Allow widgets in personal profile</string>
     <string name="allow_cross_profile_interaction">Allow cross-profile interaction</string>
 

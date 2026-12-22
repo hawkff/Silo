@@ -60,6 +60,8 @@ open class FakeShelterService : IShelterService.Stub() {
     override fun getCrossProfileCalendarPackages(): MutableList<String>? = unused()
     override fun setCrossProfileCalendarPackages(packages: MutableList<String>?): Boolean = unused()
 
+    override fun getRestartFreezePackages(): MutableList<String> = unused()
+    override fun setRestartFreezePackages(packages: MutableList<String>?): Boolean = unused()
     override fun setMeteredDataBlocked(packageName: String?, blocked: Boolean): Boolean = unused()
     override fun getIsolationState(): Int = IShelterService.ISOLATION_OFF
     override fun setIsolationEnabled(enabled: Boolean): Boolean = unused()

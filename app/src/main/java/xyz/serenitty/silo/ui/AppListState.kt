@@ -33,7 +33,7 @@ import java.lang.ref.WeakReference
 import kotlin.concurrent.thread
 
 enum class AppAction {
-    CLONE, UNFREEZE, FREEZE, LAUNCH, ALLOW_WIDGETS, ALLOW_INTERACTION, AUTO_FREEZE, REFREEZE_NOTIFICATION,
+    CLONE, UNFREEZE, FREEZE, LAUNCH, ALLOW_WIDGETS, ALLOW_INTERACTION, AUTO_FREEZE, RESTART_FREEZE, REFREEZE_NOTIFICATION,
     CREATE_SHORTCUT, PERMISSIONS, UNINSTALL,
 }
 
@@ -71,6 +71,8 @@ class AppListState(
     var menu by mutableStateOf<AppMenu?>(null)
     /** Apps to clone once the user has read the MIUI warning. */
     var miuiCloneWarning by mutableStateOf<List<ApplicationInfoWrapper>?>(null)
+    /** An app to freeze after each restart, once the user has read what that does. */
+    var restartFreezeWarning by mutableStateOf<ApplicationInfoWrapper?>(null)
     var selecting by mutableStateOf(false)
         private set
 
@@ -349,6 +351,10 @@ class AppListState(
                 items += AppMenuItem(AppAction.AUTO_FREEZE, R.string.auto_freeze, isMarked(app))
             }
             try {
+                if (app.packageName != FRAMEWORK_PACKAGE) {
+                    items += AppMenuItem(AppAction.RESTART_FREEZE, R.string.restart_freeze,
+                        app.packageName in service.restartFreezePackages)
+                }
                 val setting = service.getRefreezeNotificationSetting(app.packageName)
                 if (setting != IShelterService.REFREEZE_NOTIFICATION_UNAVAILABLE) {
                     val blocked = setting == IShelterService.REFREEZE_NOTIFICATION_BLOCKED
@@ -411,6 +417,7 @@ class AppListState(
             // The sheet opens the permissions screen itself.
             AppAction.PERMISSIONS -> Unit
             AppAction.AUTO_FREEZE -> mark(listOf(app), item.checked != true)
+            AppAction.RESTART_FREEZE -> if (item.checked == true) setRestartFreeze(app, false) else restartFreezeWarning = app
             AppAction.REFREEZE_NOTIFICATION -> {
                 val ok = try {
                     service.setRefreezeNotificationEnabled(packageName, item.checked != true)
@@ -455,6 +462,19 @@ class AppListState(
                 }
             }
         }
+    }
+
+    fun setRestartFreeze(app: ApplicationInfoWrapper, enabled: Boolean) {
+        restartFreezeWarning = null
+        val saved = try {
+            val service = service!!
+            val others = service.restartFreezePackages - app.packageName
+            service.setRestartFreezePackages(if (enabled) others + app.packageName else others)
+        } catch (e: Exception) {
+            false
+        }
+        if (saved) backups.onSettingsChanged(connection.workService)
+        else Toast.makeText(context, R.string.work_security_not_applied, Toast.LENGTH_SHORT).show()
     }
 
     private fun isAlwaysOnVpn(service: IShelterService, packageName: String) = try {

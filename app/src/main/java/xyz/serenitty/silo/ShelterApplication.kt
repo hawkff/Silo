@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import xyz.serenitty.silo.receivers.RestartFreezeReceiver
 import xyz.serenitty.silo.services.FileShuttleService
 import xyz.serenitty.silo.services.PermissionWatcher
 import xyz.serenitty.silo.services.ShelterService
@@ -11,6 +12,7 @@ import xyz.serenitty.silo.ui.LauncherIcon
 import xyz.serenitty.silo.util.LocalStorageManager
 import xyz.serenitty.silo.util.SettingsManager
 import xyz.serenitty.silo.util.Utility
+import java.io.File
 import kotlin.concurrent.thread
 
 class ShelterApplication : Application() {
@@ -20,6 +22,8 @@ class ShelterApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // That process runs only its receiver, possibly while Silo's storage is still locked.
+        if (File("/proc/self/cmdline").readText().trimEnd('\u0000').endsWith(RestartFreezeReceiver.PROCESS)) return
         LocalStorageManager.initialize(this)
         SettingsManager.initialize(this)
         Utility.watchCrossProfilePickingRestrictions(this)
