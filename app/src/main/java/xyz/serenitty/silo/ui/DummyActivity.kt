@@ -50,6 +50,7 @@ import xyz.serenitty.silo.util.declaredSize
 import xyz.serenitty.silo.util.isArchivedApk
 import java.io.Closeable
 import java.io.File
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
@@ -1060,13 +1061,17 @@ class DummyActivity : Activity() {
             try {
                 uris.all { uri ->
                     checkNotNull(resolver.openAssetFileDescriptor(uri, "r")).also(onSource).use { source ->
-                        if (archive) return@use writeArchive(source.createInputStream(), session)
                         // The descriptor's length is its file size when undeclared; a forwarded APK's
                         // provider also reports the size the other profile declared for it.
                         val length = source.length
                         val declared = declaredSize(resolver, uri)
                         // A provider's size hint is not a trusted disk allocation request.
                         if (length >= 0 && declared >= 0 && length != declared) return@use false
+                        if (archive) {
+                            // One that ends early can look complete, only with fewer APKs.
+                            val size = maxOf(length, declared)
+                            return@use size > 0 && writeArchive(source.createInputStream(), session) == size
+                        }
                         source.createInputStream().use { input ->
                             session.openWrite(UUID.randomUUID().toString(), 0, length)
                                 .use { output ->
@@ -1083,28 +1088,40 @@ class DummyActivity : Activity() {
                 onSource(null)
             }
 
-        // Copies every APK of an archive. Android commits them only together, as one app with one signature.
-        private fun writeArchive(input: InputStream, session: PackageInstaller.Session): Boolean {
+        // Copies every APK of an archive and returns how many bytes the archive has, or -1 to refuse it. Android commits
+        // the APKs only together, as one app with one signature.
+        private fun writeArchive(input: InputStream, session: PackageInstaller.Session): Long {
+            var size = 0L
+            val counted = object : FilterInputStream(input) {
+                override fun read(): Int = super.read().also { if (it >= 0) size++ }
+                override fun read(bytes: ByteArray, offset: Int, length: Int): Int =
+                    super.read(bytes, offset, length).also { if (it > 0) size += it }
+            }
             var apks = 0
             var left = MAX_ARCHIVE_BYTES
-            ZipInputStream(input.buffered()).use { zip ->
+            val buffer = ByteArray(65536)
+            counted.buffered().use { source ->
+                val zip = ZipInputStream(source)
                 for (entry in generateSequence { zip.nextEntry }) {
                     if (!isArchivedApk(entry.name)) continue
-                    if (++apks > MAX_ARCHIVE_APKS) return false
+                    if (++apks > MAX_ARCHIVE_APKS) return -1
+                    val before = left
                     session.openWrite(UUID.randomUUID().toString(), 0, -1).use { output ->
-                        val buffer = ByteArray(65536)
                         while (true) {
                             val count = zip.read(buffer)
                             if (count < 0) break
                             left -= count
-                            if (left < 0) return false
+                            if (left < 0) return -1
                             output.write(buffer, 0, count)
                         }
                         session.fsync(output)
                     }
+                    if (left == before) return -1
                 }
+                // The archive's index follows its last entry.
+                while (source.read(buffer) >= 0) Unit
             }
-            return apks > 0
+            return if (apks > 0) size else -1
         }
 
         internal fun isInstallerCallback(intent: Intent, expectedId: Uri?): Boolean =

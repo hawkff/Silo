@@ -74,18 +74,19 @@ internal fun isApkArchive(input: InputStream): Boolean? {
     buffered.mark(2)
     if (buffered.read() != 'P'.code || buffered.read() != 'K'.code) return null
     buffered.reset()
+    // Read to the end: an APK can carry other APKs ahead of its manifest.
+    var split = false
     var nested = false
     try {
         val zip = ZipInputStream(buffered)
         for (entry in generateSequence { zip.nextEntry }) {
             if (entry.name == "AndroidManifest.xml") return false
-            if (isArchivedApk(entry.name)) return true
-            if (entry.name.endsWith(".apk")) nested = true
+            if (isArchivedApk(entry.name)) split = true else if (entry.name.endsWith(".apk")) nested = true
         }
     } catch (e: IOException) {
         return false
     }
-    return if (nested) null else false
+    return if (split) true else if (nested) null else false
 }
 
 /** The size [uri]'s provider declares, or -1 if unknown. */

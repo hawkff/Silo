@@ -25,7 +25,7 @@ import xyz.serenitty.silo.util.Utility
 import kotlin.coroutines.resume
 
 /** What an import can widen: sharing between profiles, or what [PROTECTION] keeps out. Each one needs its own opt-in. */
-enum class Sharing { FILE_SHUTTLE, PICKER, CONTACT_SEARCH, INTERACTION, WIDGETS, LINKS, CALENDAR, PROTECTION }
+enum class Sharing { FILE_SHUTTLE, PICKER, CONTACT_SEARCH, INTERACTION, WIDGETS, LINKS, CALENDAR, VPN, PROTECTION }
 
 /** The name of each setting a backup holds. */
 internal val SETTING_LABELS = mapOf(
@@ -40,7 +40,7 @@ internal val SETTING_LABELS = mapOf(
     "work_block_debugging" to R.string.work_security_debugging,
     WorkSetting.UNKNOWN_SOURCES to R.string.work_security_unknown_sources,
     "work_links_to_personal" to R.string.links_work_to_personal,
-    "personal_links_to_work" to R.string.links_personal_to_work,
+    WorkSetting.PERSONAL_LINKS to R.string.links_personal_to_work,
     WorkSetting.PERMISSION_AUTO_DENY to R.string.backup_permission_auto_deny,
     WorkSetting.PERMISSION_WATCHER to R.string.permission_watcher,
     WorkSetting.VPN to R.string.always_on_vpn,
@@ -82,9 +82,10 @@ private fun SettingChange.widening(): Sharing? = when (key) {
     LocalStorageManager.PREF_CROSS_PROFILE_PICKING -> Sharing.PICKER.takeIf { to.boolean }
     LocalStorageManager.PREF_BLOCK_CONTACTS_SEARCHING -> Sharing.CONTACT_SEARCH.takeUnless { to.boolean }
     in WorkSetting.LINKS -> Sharing.LINKS.takeIf { to.boolean }
-    WorkSetting.CALENDAR -> Sharing.CALENDAR.takeUnless { from != null && WorkSetting.packages(from).containsAll(WorkSetting.packages(to)) }
+    WorkSetting.CALENDAR -> Sharing.CALENDAR
+        .takeUnless { from?.let(WorkSetting::packages).orEmpty().containsAll(WorkSetting.packages(to)) }
     // The app gets all of Work's traffic, so even a first one needs the user's choice.
-    WorkSetting.VPN -> Sharing.PROTECTION
+    WorkSetting.VPN -> Sharing.VPN
     in WorkSetting.KEYS -> Sharing.PROTECTION.takeUnless { to.boolean }
     else -> null
 }
@@ -124,6 +125,8 @@ class ProfileConfig(private val context: Context, private val workService: IShel
         val work = workState(showAll = true)
         val installed = work.installedPackages()
         val current = currentSettings()
+        // Work can hold the choice while Silo's link screen here is still off, for example after a lost reply.
+        val linksSuspended = settings.isPersonalLinksSuspended(workService.crossProfileLinks)
         val interaction = work.packages.toSet()
         val widgets = work.widgets.toSet()
         val wantedInteraction = payload.crossProfile.packages.toSet()
@@ -136,7 +139,9 @@ class ProfileConfig(private val context: Context, private val workService: IShel
         ImportPlan(
             payload = payload,
             settingChanges = payload.settings.filterKeys { !settings.isolated || it !in WorkSetting.KEYS }.mapNotNull { (key, value) ->
-                SettingChange(key, current[key], value).takeIf { it.from != value }
+                SettingChange(key, current[key], value).takeIf {
+                    it.from != value || key == WorkSetting.PERSONAL_LINKS && value.boolean && linksSuspended
+                }
             },
             autoFreezeAdded = (wantedAutoFreeze - autoFreeze).toList(),
             autoFreezeRemoved = (autoFreeze - wantedAutoFreeze).toList(),

@@ -96,7 +96,8 @@
     <string name="backup_share_widgets">Allow widgets in Personal for the apps listed above</string>
     <string name="backup_share_links">Open web links across profiles as listed above</string>
     <string name="backup_share_calendar">Let the apps listed above read work calendar events</string>
-    <string name="backup_share_protection">Change the always-on VPN or turn off Work protections as listed above</string>
+    <string name="backup_share_vpn">Change the always-on VPN as listed above</string>
+    <string name="backup_share_protection">Turn off the Work protections listed above</string>
     <string name="backup_import_action">Import</string>
     <string name="backup_imported">Backup imported</string>
     <string name="backup_imported_all">Everything you chose was applied.</string>

@@ -350,17 +350,26 @@ class DummyActivityTest {
     fun anArchiveIsCopiedOnlyWholeAndWithAnApkInIt() {
         val context = InstrumentationRegistry.getTargetContext()
         val file = File(context.cacheDir, "app.apks")
-        fun zip(vararg names: String) = ZipOutputStream(file.outputStream()).use { zip ->
+        fun zip(vararg names: String, size: Int = 100_000) = ZipOutputStream(file.outputStream()).use { zip ->
             for (name in names) {
                 zip.putNextEntry(ZipEntry(name))
-                zip.write(ByteArray(100_000) { it.toByte() })
+                zip.write(ByteArray(size) { it.toByte() })
             }
         }
-        fun copied() = writes(context, forward(context, ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)), archive = true)
+        fun copied(declaredSize: Long = -1) = writes(context,
+            forward(context, ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY), declaredSize), archive = true)
         zip("icon.png", "base.apk", "split_config.en.apk")
         assertEquals(true, file.inputStream().use(::isApkArchive))
         assertTrue(copied())
-        file.writeBytes(file.readBytes().let { it.copyOf(it.size / 2) })
+        val whole = file.readBytes()
+        file.writeBytes(whole.copyOf(whole.size / 2))
+        assertFalse(copied())
+        // Cut right before the second APK, where the ZIP reader sees an ordinary end.
+        val header = byteArrayOf('P'.code.toByte(), 'K'.code.toByte(), 3, 4)
+        val entries = whole.indices.filter { i -> i + 4 <= whole.size && header.indices.all { whole[i + it] == header[it] } }
+        file.writeBytes(whole.copyOf(entries[2]))
+        assertFalse(copied(declaredSize = whole.size.toLong()))
+        zip("base.apk", size = 0)
         assertFalse(copied())
         zip("icon.png", "splits/base-master.apk")
         assertFalse(copied())

@@ -49,7 +49,8 @@ class ProfileConfigTest {
         var links = 0
         var vpn: String? = null
         var lockdown = false
-        var calendar = listOf<String>()
+        // Null lets every personal app read it.
+        var calendar: List<String>? = emptyList()
 
         override fun getWorkSecurityRestrictions(): Int = restrictions
         override fun setWorkSecurityRestriction(restriction: Int, blocked: Boolean): Boolean {
@@ -78,7 +79,7 @@ class ProfileConfigTest {
             this.lockdown = lockdown && packageName != null
             return true
         }
-        override fun getCrossProfileCalendarPackages(): MutableList<String> = calendar.toMutableList()
+        override fun getCrossProfileCalendarPackages(): MutableList<String>? = calendar?.toMutableList()
         override fun setCrossProfileCalendarPackages(packages: MutableList<String>?): Boolean {
             calendar = packages!!.toList()
             return true
@@ -259,7 +260,7 @@ class ProfileConfigTest {
         }
         val config = ProfileConfig(context, work)
         val plan = config.plan(payload)
-        assertEquals(setOf(Sharing.PROTECTION, Sharing.LINKS, Sharing.CALENDAR), plan.widenings)
+        assertEquals(setOf(Sharing.PROTECTION, Sharing.VPN, Sharing.LINKS, Sharing.CALENDAR), plan.widenings)
 
         config.apply(plan, emptySet())
         assertEquals(copy or debugging or IShelterService.WORK_SECURITY_UNKNOWN_SOURCES, work.restrictions)
@@ -269,11 +270,22 @@ class ProfileConfigTest {
         // Lockdown tightens the VPN that stays.
         assertEquals("org.example.oldvpn" to true, work.vpn to work.lockdown)
 
+        // The VPN is its own choice.
+        config.apply(plan, setOf(Sharing.VPN))
+        assertEquals("org.example.newvpn", work.vpn)
+        assertTrue(work.restrictions and debugging != 0)
+
         config.apply(plan, plan.widenings)
         assertEquals(source.restrictions, work.restrictions)
         assertEquals(source.links, work.links)
         assertEquals(source.calendar, work.calendar)
         assertEquals("org.example.newvpn" to true, work.vpn to work.lockdown)
+
+        // An empty calendar list only tightens, also when Android allows every app.
+        val open = FakeWork("org.example.mail").apply { calendar = null }
+        val none = payload.copy(settings = mapOf(WorkSetting.CALENDAR to JsonPrimitive("")))
+        ProfileConfig(context, open).let { it.apply(it.plan(none), emptySet()) }
+        assertEquals(emptyList<String>(), open.calendar)
 
         // Blocking unknown sources would stop Silo from cloning the app Work lacks.
         val fresh = FakeWork("org.example.maps")

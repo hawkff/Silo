@@ -151,9 +151,20 @@ class FileShuttleService : Service() {
             val f = storage.resolveBelowRoot(path)
             FileShuttlePath.requireDisplayName(displayName)
             val target = storage.resolve(File(f.parentFile, displayName!!).path)
-            // renameTo replaces an existing file. A name that differs only in case is the same file on Android's storage.
-            if (target.exists() && !target.path.equals(f.path, ignoreCase = true)) return null
-            if (!f.renameTo(target)) return null
+            // A name that differs only in case is the same file on Android's storage.
+            val sameFile = target.path.equals(f.path, ignoreCase = true)
+            val free = try {
+                // renameTo replaces a file, so an empty one reserves the name against other apps. It never replaces a
+                // folder that has anything in it.
+                sameFile || if (f.isDirectory) !target.exists() else target.createNewFile()
+            } catch (e: IOException) {
+                false
+            }
+            if (!free) return null
+            if (!f.renameTo(target)) {
+                if (!sameFile && !f.isDirectory) target.delete()
+                return null
+            }
             for (file in listOf(f, target)) notifyMediaScannerIfNecessary(file, mimeTypeOf(file.path))
             return arrayOf(storage.documentId(target), storage.documentId(target.parentFile!!))
         }

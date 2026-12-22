@@ -24,6 +24,7 @@ class ApkArchiveTest {
             // An APK, also one that carries another APK.
             zip("AndroidManifest.xml", "classes.dex", "assets/plugin.apk") to false,
             zip("assets/plugin.apk", "AndroidManifest.xml") to false,
+            zip("plugin.apk", "AndroidManifest.xml") to false,
             // In doubt, Android's installer decides.
             zip("notes.txt") to false,
             // Sets for other devices, and files that are no archive at all.

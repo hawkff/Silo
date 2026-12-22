@@ -114,6 +114,7 @@ class AppListState(
     }
 
     fun onAppServiceChanged() {
+        if (!work) cloneNext()
         if (!active || (!work && service === connection.mainService)) return
         refresh()
     }
@@ -262,7 +263,7 @@ class AppListState(
     fun selectionItems(): List<AppMenuItem> = if (work) listOf(
         AppMenuItem(AppAction.FREEZE, R.string.freeze_app),
         AppMenuItem(AppAction.UNFREEZE, R.string.unfreeze_app),
-        AppMenuItem(AppAction.AUTO_FREEZE, R.string.auto_freeze, selection.all { isMarked(it) }),
+        AppMenuItem(AppAction.AUTO_FREEZE, R.string.auto_freeze, selection.all { it.packageName == FRAMEWORK_PACKAGE || isMarked(it) }),
         AppMenuItem(AppAction.CREATE_SHORTCUT, R.string.create_unfreeze_shortcut),
     ) else listOf(AppMenuItem(AppAction.CLONE, R.string.clone_to_work_profile))
 
@@ -474,15 +475,19 @@ class AppListState(
             installOrUninstall(apps[0], true)
             return
         }
+        if (!isServiceAlive(connection.workService)) {
+            Toast.makeText(context, R.string.profile_unavailable, Toast.LENGTH_LONG).show()
+            return
+        }
         CLONES.clear()
         CLONES.addAll(apps)
         cloneNext()
     }
 
     // The other profile runs one installer at a time, and Android asks about each app. A list that comes back to the
-    // front, also after a rotation, goes on with the apps that are left.
+    // front, also after a rotation, goes on with the apps that are left once Work is connected.
     private fun cloneNext() {
-        if (cloning || !active) return
+        if (cloning || !active || !isServiceAlive(connection.workService)) return
         val app = CLONES.removeFirstOrNull() ?: return
         cloning = installOrUninstall(app, true, inQueue = true)
         if (!cloning) CLONES.clear()

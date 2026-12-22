@@ -21,6 +21,7 @@ internal object WorkSetting {
     /** Package names separated by commas. */
     const val CALENDAR = "work_calendar_packages"
     const val UNKNOWN_SOURCES = "work_block_unknown_sources"
+    const val PERSONAL_LINKS = "personal_links_to_work"
 
     val RESTRICTIONS = mapOf(
         "work_block_screenshots" to IShelterService.WORK_SECURITY_SCREEN_CAPTURE,
@@ -30,7 +31,7 @@ internal object WorkSetting {
     )
     val LINKS = mapOf(
         "work_links_to_personal" to IShelterService.LINKS_WORK_TO_PERSONAL,
-        "personal_links_to_work" to IShelterService.LINKS_PERSONAL_TO_WORK,
+        PERSONAL_LINKS to IShelterService.LINKS_PERSONAL_TO_WORK,
     )
     val KEYS = RESTRICTIONS.keys + LINKS.keys + PERMISSION_AUTO_DENY + PERMISSION_WATCHER + VPN + VPN_LOCKDOWN + CALENDAR
 

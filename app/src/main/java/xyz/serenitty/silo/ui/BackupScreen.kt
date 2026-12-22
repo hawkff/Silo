@@ -668,6 +668,7 @@ private val SHARING_LABELS = mapOf(
     Sharing.WIDGETS to R.string.backup_share_widgets,
     Sharing.LINKS to R.string.backup_share_links,
     Sharing.CALENDAR to R.string.backup_share_calendar,
+    Sharing.VPN to R.string.backup_share_vpn,
     Sharing.PROTECTION to R.string.backup_share_protection,
 )
 
