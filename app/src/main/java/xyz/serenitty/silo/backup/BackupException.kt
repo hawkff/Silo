@@ -11,8 +11,6 @@ enum class BackupError {
     INVALID_PACKAGE_NAME,
     INVALID_SETTING,
     WRITE_FAILED,
-    /** The backup was cancelled after leaving documents it could not remove. */
-    CANCELLED,
     /** The work profile did not answer, so its part of the configuration could not be read or applied. */
     WORK_PROFILE_UNAVAILABLE,
     /** Silo no longer holds read and write access to the automatic backup folder. */

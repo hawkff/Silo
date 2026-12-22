@@ -127,10 +127,7 @@ class DeviceOwnerActivity : AppCompatActivity() {
         } catch (e: SecurityException) {
             Log.w("DeviceOwnerActivity", "USB file transfer policy access denied", e)
             error = R.string.device_owner_usb_owner_required
-        } catch (e: IllegalStateException) {
-            Log.w("DeviceOwnerActivity", "Cannot read USB file transfer policy", e)
-            error = R.string.device_owner_usb_read_failed
-        } catch (e: UnsupportedOperationException) {
+        } catch (e: RuntimeException) {
             Log.w("DeviceOwnerActivity", "Cannot read USB file transfer policy", e)
             error = R.string.device_owner_usb_read_failed
         }
@@ -140,13 +137,7 @@ class DeviceOwnerActivity : AppCompatActivity() {
         var rejected = false
         try {
             usbPolicy.isRestricted = restrict
-        } catch (e: SecurityException) {
-            Log.w("DeviceOwnerActivity", "Cannot change USB file transfer policy", e)
-            rejected = true
-        } catch (e: IllegalStateException) {
-            Log.w("DeviceOwnerActivity", "Cannot change USB file transfer policy", e)
-            rejected = true
-        } catch (e: UnsupportedOperationException) {
+        } catch (e: RuntimeException) {
             Log.w("DeviceOwnerActivity", "Cannot change USB file transfer policy", e)
             rejected = true
         }

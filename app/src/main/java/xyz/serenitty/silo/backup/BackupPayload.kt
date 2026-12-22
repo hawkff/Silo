@@ -30,7 +30,7 @@ data class BackupPayload(
             LocalStorageManager.PREF_AUTO_FREEZE_SERVICE to isBoolean,
             LocalStorageManager.PREF_DONT_FREEZE_FOREGROUND to isBoolean,
             LocalStorageManager.PREF_AUTO_FREEZE_DELAY to { value ->
-                !value.isString && value.intOrNull?.let { it in SettingsManager.getAutoFreezeDelayOptions() } == true
+                !value.isString && value.intOrNull?.let { it in SettingsManager.AUTO_FREEZE_DELAY_SECONDS } == true
             },
         )
 
@@ -71,7 +71,7 @@ data class CrossProfileAllowlists(
     val widgetProviders: List<String> = emptyList(),
 )
 
-/** What an import would change; nothing is applied until the caller passes [payload] to a [ConfigSink]. */
+/** What an import would change; nothing is applied until the caller passes [payload] to [ProfileConfig]. */
 data class BackupPreview(val encrypted: Boolean, val payload: BackupPayload) {
     val settingCount get() = payload.settings.size
     val workAppCount get() = payload.workApps.size
@@ -84,13 +84,6 @@ data class BackupPreview(val encrypted: Boolean, val payload: BackupPayload) {
 /** Produces the current configuration for export. */
 fun interface ConfigSource {
     suspend fun export(): BackupPayload
-}
-
-/** Plans an import against the current state, then applies the plan the user confirmed. */
-interface ConfigSink {
-    suspend fun plan(payload: BackupPayload): ImportPlan
-
-    suspend fun apply(plan: ImportPlan, allowed: Set<Sharing>): ImportResult
 }
 
 /**

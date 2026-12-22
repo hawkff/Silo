@@ -87,13 +87,13 @@ class SetupWizardActivityTest {
         })
         val storage = LocalStorageManager.getInstance()
         // Android takes the request, and its result never comes back. The filter also matches intents
-        // without an action, so this test opens the wizard as MainActivity resumes setup.
+        // without an action, so this test opens the wizard with one.
         val provisioning = instrumentation.addMonitor(
             IntentFilter(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE), null, true)
         var wizard: SetupWizardActivity? = null
         try {
             storage.setBoolean(LocalStorageManager.PREF_IS_SETTING_UP, false)
-            val first = openWizard(SetupWizardActivity.ACTION_RESUME_SETUP)
+            val first = openWizard(Intent.ACTION_MAIN)
             wizard = first
             instrumentation.runOnMainSync { repeat(4) { first.next() } }
             assertEquals(1, provisioning.hits)
@@ -101,7 +101,7 @@ class SetupWizardActivityTest {
             assertTrue(AuthenticationUtility.hasProvisioningKey())
             closeWizard(first)
 
-            val reopened = openWizard(SetupWizardActivity.ACTION_RESUME_SETUP)
+            val reopened = openWizard(Intent.ACTION_MAIN)
             wizard = reopened
             instrumentation.runOnMainSync { assertEquals(SetupStep.PENDING, reopened.step) }
         } finally {

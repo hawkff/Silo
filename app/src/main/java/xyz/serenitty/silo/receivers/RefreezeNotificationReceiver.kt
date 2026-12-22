@@ -1,6 +1,5 @@
 package xyz.serenitty.silo.receivers
 
-import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -41,25 +40,23 @@ class RefreezeNotificationReceiver : BroadcastReceiver() {
         private const val NOTIFICATION_ID = 0
         private const val ACTION_FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT
 
-        @JvmStatic
         fun getSetting(context: Context, packageName: String?): Int = synchronized(this) {
             val app = getConfigurableApp(context, packageName)
                 ?: return@synchronized IShelterService.REFREEZE_NOTIFICATION_UNAVAILABLE
             val selected = isEnabled(context, app)
-            if (!canNotify(context.getSystemService(NotificationManager::class.java))) {
+            if (!Utility.canNotify(context, CHANNEL_ID)) {
                 return@synchronized if (selected) IShelterService.REFREEZE_NOTIFICATION_PAUSED
                 else IShelterService.REFREEZE_NOTIFICATION_BLOCKED
             }
             if (selected) IShelterService.REFREEZE_NOTIFICATION_ENABLED else IShelterService.REFREEZE_NOTIFICATION_DISABLED
         }
 
-        @JvmStatic
         fun setEnabled(context: Context, packageName: String?, enabled: Boolean): Boolean = synchronized(this) {
             val app = getConfigurableApp(context, packageName) ?: return@synchronized false
             val name = app.packageName
             val settings = settings(context).edit()
             if (enabled) {
-                if (!canNotify(context.getSystemService(NotificationManager::class.java))) return@synchronized false
+                if (!Utility.canNotify(context, CHANNEL_ID)) return@synchronized false
                 settings.putLong(name, app.firstInstallTime).apply()
             } else {
                 settings.remove(name).apply()
@@ -70,25 +67,18 @@ class RefreezeNotificationReceiver : BroadcastReceiver() {
             true
         }
 
-        @JvmStatic
         fun postIfEnabled(context: Context, packageName: String?): Unit = synchronized(this) {
             try {
                 if (packageName == null || !settings(context).contains(packageName)) return@synchronized
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                    && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                    != PackageManager.PERMISSION_GRANTED) return@synchronized
                 val policy = getWorkPolicy(context) ?: return@synchronized
                 val app = getEligibleApp(context, policy, packageName, 0)
-                if (app == null || !isEnabled(context, app)) return@synchronized
+                if (app == null || !isEnabled(context, app) || !Utility.canNotify(context, CHANNEL_ID)) return@synchronized
 
-                val notifications = context.getSystemService(NotificationManager::class.java)
-                if (notifications == null || !notifications.areNotificationsEnabled()) return@synchronized
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                    && notifications.getNotificationChannel(CHANNEL_ID) == null) {
+                val notifications = context.getSystemService(NotificationManager::class.java)!!
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     notifications.createNotificationChannel(NotificationChannel(CHANNEL_ID,
                         context.getString(R.string.refreeze_notification_channel), NotificationManager.IMPORTANCE_LOW))
                 }
-                if (!canNotify(notifications)) return@synchronized
 
                 val label = app.applicationInfo!!.loadLabel(context.packageManager)
                 val body = context.getString(R.string.refreeze_notification_body)
@@ -115,8 +105,7 @@ class RefreezeNotificationReceiver : BroadcastReceiver() {
                 var policy: DevicePolicyManager? = null
                 try {
                     policy = getWorkPolicy(context) ?: return@synchronized
-                    val notifications = context.getSystemService(NotificationManager::class.java)
-                    if (notifications == null || !canNotify(notifications)) return@synchronized
+                    if (!Utility.canNotify(context, CHANNEL_ID)) return@synchronized
 
                     val app = getEligibleApp(context, policy, packageName, 0)
                     if (app == null || app.firstInstallTime != firstInstallTime || !isEnabled(context, app)
@@ -171,14 +160,6 @@ class RefreezeNotificationReceiver : BroadcastReceiver() {
 
         private fun isEnabled(context: Context, app: PackageInfo): Boolean =
             settings(context).getLong(app.packageName, -1) == app.firstInstallTime
-
-        private fun canNotify(notifications: NotificationManager?): Boolean {
-            if (notifications == null || !notifications.areNotificationsEnabled()) return false
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
-            val channel = notifications.getNotificationChannel(CHANNEL_ID)
-            // The channel is created when the first reminder is posted.
-            return channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
-        }
 
         internal fun createAction(context: Context, packageName: String, firstInstallTime: Long): PendingIntent {
             val intent = actionIntent(context, packageName).putExtra(EXTRA_FIRST_INSTALL_TIME, firstInstallTime)

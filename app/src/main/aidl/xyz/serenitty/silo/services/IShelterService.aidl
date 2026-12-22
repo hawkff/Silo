@@ -2,7 +2,6 @@
 package xyz.serenitty.silo.services;
 
 import android.content.Intent;
-import android.content.pm.ApplicationInfo;
 import android.os.Bundle;
 import android.os.ResultReceiver;
 

@@ -2,7 +2,6 @@ package xyz.serenitty.silo.util
 
 import android.content.Context
 import android.content.SharedPreferences
-import java.util.regex.Pattern
 
 class LocalStorageManager private constructor(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("prefs", Context.MODE_PRIVATE)
@@ -19,14 +18,7 @@ class LocalStorageManager private constructor(context: Context) {
         prefs.edit().putBoolean(pref, value).apply()
     }
 
-    internal fun saveCrossProfilePicking(enabled: Boolean): Boolean =
-        prefs.edit().putBoolean(PREF_CROSS_PROFILE_PICKING, enabled).commit()
-
-    fun getInt(pref: String): Int = prefs.getInt(pref, Int.MIN_VALUE)
-
-    fun setInt(pref: String, value: Int) {
-        prefs.edit().putInt(pref, value).apply()
-    }
+    fun getInt(pref: String): Int = prefs.getInt(pref, 0)
 
     fun getLong(pref: String, defaultValue: Long): Long = prefs.getLong(pref, defaultValue)
 
@@ -133,19 +125,17 @@ class LocalStorageManager private constructor(context: Context) {
         return false
     }
 
-    // Java's split semantics: drops trailing empty items, but "" stays [""].
     fun getStringList(pref: String): Array<String> =
-        LIST_DIVIDER_PATTERN.split(prefs.getString(pref, "").orEmpty())
+        getString(pref).orEmpty().split(LIST_DIVIDER).filter { it.isNotEmpty() }.toTypedArray()
 
     fun setStringList(pref: String, list: Array<String>) {
-        prefs.edit().putString(pref, Utility.stringJoin(LIST_DIVIDER, list)).apply()
+        prefs.edit().putString(pref, list.joinToString(LIST_DIVIDER)).apply()
     }
 
     fun stringListContains(pref: String, item: String): Boolean = item in getStringList(pref)
 
     fun appendStringList(pref: String, newItem: String) {
-        val str = prefs.getString(pref, null)
-        prefs.edit().putString(pref, if (str == null) newItem else str + LIST_DIVIDER + newItem).apply()
+        setStringList(pref, getStringList(pref) + newItem)
     }
 
     fun removeFromStringList(pref: String, item: String) {
@@ -185,17 +175,14 @@ class LocalStorageManager private constructor(context: Context) {
         private const val PREF_APPLIED_REVISION_PREFIX = "sync_revision_applied_"
 
         private const val LIST_DIVIDER = ","
-        private val LIST_DIVIDER_PATTERN = Pattern.compile(LIST_DIVIDER)
 
         private var instance: LocalStorageManager? = null
 
         // Should be called in Application class
-        @JvmStatic
         fun initialize(context: Context) {
             instance = LocalStorageManager(context)
         }
 
-        @JvmStatic
         fun getInstance(): LocalStorageManager =
             instance ?: throw IllegalStateException("LocalStorageManager must be initialized at start-up")
     }

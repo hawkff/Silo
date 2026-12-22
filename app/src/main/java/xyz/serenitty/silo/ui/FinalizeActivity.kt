@@ -57,7 +57,6 @@ class FinalizeActivity : AppCompatActivity() {
         const val ACTION_RESUME_PROFILE_PROVISIONING = BuildConfig.APPLICATION_ID + ".action.RESUME_PROFILE_PROVISIONING"
 
         // Call only from a system-permission-protected activity after checking its action.
-        @JvmStatic
         fun finalizeWorkProfile(context: Context, provisioningIntent: Intent): Boolean {
             if (!AuthenticationUtility.acceptWorkProfileProvisioningKey(context, provisioningIntent)) return false
             Utility.enforceWorkProfilePolicies(context)

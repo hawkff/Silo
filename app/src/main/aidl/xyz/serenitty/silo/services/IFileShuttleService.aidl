@@ -6,7 +6,8 @@ import android.os.ParcelFileDescriptor;
 
 interface IFileShuttleService {
     void ping();
-    List loadFiles(String path);
+    // One page of a folder from [offset], or null past its end: a large folder does not fit one Binder transaction.
+    List loadFiles(String path, int offset);
     Map loadFileMeta(String path);
     ParcelFileDescriptor openFile(String path, String mode);
     ParcelFileDescriptor openThumbnail(String path, in Point sizeHint);

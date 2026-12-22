@@ -6,10 +6,9 @@ import android.os.Looper
 import android.os.ResultReceiver
 import android.os.SystemClock
 import xyz.serenitty.silo.services.IShelterService
-import java.util.function.IntConsumer
 
 // Owned by one Settings view. Don't keep it alive if the work process stops replying.
-internal class PickerPolicyReply(timeoutMs: Long, private var listener: IntConsumer?) : ResultReceiver(MAIN) {
+internal class PickerPolicyReply(timeoutMs: Long, private var listener: ((Int) -> Unit)?) : ResultReceiver(MAIN) {
     private val deadline = SystemClock.elapsedRealtime() + timeoutMs
     private val timeout = Runnable { unconfirmed() }
 
@@ -20,7 +19,7 @@ internal class PickerPolicyReply(timeoutMs: Long, private var listener: IntConsu
     override fun onReceiveResult(state: Int, unused: Bundle?) {
         val listener = this.listener ?: return
         cancel()
-        listener.accept(if (SystemClock.elapsedRealtime() < deadline) state
+        listener(if (SystemClock.elapsedRealtime() < deadline) state
             else IShelterService.CROSS_PROFILE_PICKING_UNKNOWN)
     }
 

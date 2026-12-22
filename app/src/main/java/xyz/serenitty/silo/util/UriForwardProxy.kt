@@ -1,5 +1,6 @@
 package xyz.serenitty.silo.util
 
+import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.os.Parcel
@@ -20,7 +21,7 @@ class UriForwardProxy internal constructor(fd: ParcelFileDescriptor, val size: L
     /** Opens [uri] now; call off the main thread, since a provider may be slow. */
     constructor(context: Context, uri: Uri) : this(
         context.contentResolver.openFileDescriptor(uri, "r") ?: throw FileNotFoundException("The selected APK has no file descriptor"),
-        declaredSize(context, uri))
+        declaredSize(context.contentResolver, uri))
 
     /** The descriptor, once; the caller owns it then. */
     @Synchronized
@@ -51,13 +52,14 @@ class UriForwardProxy internal constructor(fd: ParcelFileDescriptor, val size: L
             override fun createFromParcel(source: Parcel): UriForwardProxy =
                 UriForwardProxy(ParcelFileDescriptor.CREATOR.createFromParcel(source), source.readLong())
         }
-
-        private fun declaredSize(context: Context, uri: Uri): Long = try {
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
-                if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else -1
-            } ?: -1
-        } catch (e: RuntimeException) {
-            -1
-        }
     }
+}
+
+/** The size [uri]'s provider declares, or -1 if unknown. */
+internal fun declaredSize(resolver: ContentResolver, uri: Uri): Long = try {
+    resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+        if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else -1
+    } ?: -1
+} catch (e: RuntimeException) {
+    -1
 }

@@ -13,7 +13,7 @@ class MainActivityStartTest {
         // Android's result was lost, or an older build left both flags off: the handshake decides.
         assertEquals(StartAction.CONFIRM_SETUP, startAction(hasSetup = false, settingUp = true, provisioned))
         assertEquals(StartAction.CONFIRM_SETUP, startAction(hasSetup = false, settingUp = false, provisioned))
-        assertEquals(StartAction.RESUME_SETUP, startAction(hasSetup = false, settingUp = true, notProvisioned))
-        assertEquals(StartAction.START_SETUP, startAction(hasSetup = false, settingUp = false, notProvisioned))
+        assertEquals(StartAction.SETUP, startAction(hasSetup = false, settingUp = true, notProvisioned))
+        assertEquals(StartAction.SETUP, startAction(hasSetup = false, settingUp = false, notProvisioned))
     }
 }

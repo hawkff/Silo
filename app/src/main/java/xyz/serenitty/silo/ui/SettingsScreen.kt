@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package xyz.serenitty.silo.ui
 
 import android.app.ActivityManager
@@ -21,13 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -38,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -47,9 +39,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import xyz.serenitty.silo.R
 import xyz.serenitty.silo.backup.AutomaticBackups
 import xyz.serenitty.silo.services.IShelterService
-import xyz.serenitty.silo.ui.theme.GlassSurface
 import xyz.serenitty.silo.ui.theme.glassSource
-import xyz.serenitty.silo.ui.theme.glassBarColors
 import xyz.serenitty.silo.util.SettingsManager
 import xyz.serenitty.silo.util.Utility
 
@@ -100,7 +90,7 @@ private class SettingsState(
         private set
     var accessRequest by mutableStateOf<AccessRequest?>(null)
 
-    // File Shuttle needs Android 11 or later, and the overlay permission that Android Go doesn't allow.
+    // File Shuttle doesn't work on Android 10, and needs the overlay permission that Android Go doesn't allow.
     val fileShuttleAvailable = Build.VERSION.SDK_INT != Build.VERSION_CODES.Q
         && !context.getSystemService(ActivityManager::class.java).isLowRamDevice
 
@@ -121,17 +111,17 @@ private class SettingsState(
         readWorkFileShuttle()
     }
 
-    /**
-     * Each profile's File Shuttle service enforces its own setting. The work value counts only once the work
-     * profile has applied this profile's latest request. An off it reports then turns this profile off too,
-     * locally, so neither provider stays enabled.
-     */
     private fun reportDisconnected() {
         if (disconnected) return
         disconnected = true
         onDisconnected()
     }
 
+    /**
+     * Each profile's File Shuttle service enforces its own setting. The work value counts only once the work
+     * profile has applied this profile's latest request. An off it reports then turns this profile off too,
+     * locally, so neither provider stays enabled.
+     */
     private fun readWorkFileShuttle() {
         val work = try {
             workService?.let(manager::workFileShuttle)
@@ -299,21 +289,7 @@ fun SettingsScreen(
         onPauseOrDispose { }
     }
     val hazeState = rememberHazeState()
-    Scaffold(
-        topBar = {
-            GlassSurface(hazeState, BarShape) {
-                TopAppBar(
-                    title = { Text(stringResource(R.string.settings)) },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(painterResource(R.drawable.ic_arrow_back_24dp), stringResource(R.string.back))
-                        }
-                    },
-                    colors = glassBarColors(),
-                )
-            }
-        },
-    ) { padding ->
+    AppearanceScaffold(R.string.settings, hazeState, onBack) { padding ->
         LazyColumn(
             Modifier
                 .fillMaxSize()
@@ -418,7 +394,7 @@ private fun AutoFreezeDelayRow(state: SettingsState) {
         InfoRow(R.string.settings_auto_freeze_delay, stringResource(R.string.format_minutes, state.autoFreezeDelay / 60),
             enabled = enabled) { expanded = true }
         DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
-            for (seconds in SettingsManager.getAutoFreezeDelayOptions()) {
+            for (seconds in SettingsManager.AUTO_FREEZE_DELAY_SECONDS) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.format_minutes, seconds / 60)) },
                     onClick = {

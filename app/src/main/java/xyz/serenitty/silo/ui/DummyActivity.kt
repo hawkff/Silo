@@ -27,7 +27,6 @@ import android.os.Process
 import android.os.RemoteException
 import android.os.SystemClock
 import android.os.UserManager
-import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import xyz.serenitty.silo.BuildConfig
@@ -47,6 +46,7 @@ import xyz.serenitty.silo.util.LocalStorageManager
 import xyz.serenitty.silo.util.SettingsManager
 import xyz.serenitty.silo.util.Utility
 import xyz.serenitty.silo.util.WorkSecurity
+import xyz.serenitty.silo.util.declaredSize
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
@@ -340,7 +340,7 @@ class DummyActivity : Activity() {
             }
             FINALIZE_PROVISION -> actionFinalizeProvision()
             UNFREEZE_AND_LAUNCH, PUBLIC_UNFREEZE_AND_LAUNCH -> actionUnfreezeAndLaunch()
-            PUBLIC_FREEZE_ALL -> actionPublicFreezeAll()
+            PUBLIC_FREEZE_ALL -> forwardFreezeAllInList(this)
             FREEZE_ALL_IN_LIST -> actionFreezeAllInList()
             START_FILE_SHUTTLE, START_FILE_SHUTTLE_2 -> actionStartFileShuttle()
             OPEN_LINK_IN_WORK, OPEN_LINK_IN_PERSONAL -> actionOpenLink()
@@ -462,7 +462,7 @@ class DummyActivity : Activity() {
                 if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
                     doStartFileShuttle()
                 } else {
-                    finish()
+                    refuseFileShuttle()
                 }
             }
             // Regardless of the result, continue initialization
@@ -512,12 +512,8 @@ class DummyActivity : Activity() {
         val session = try {
             request.sessionId = pi.createSession(params)
             pi.openSession(request.sessionId)
-        } catch (e: IOException) {
-            // For example, no storage for the session.
-            abandonAndCancel(pi, request)
-            return
-        } catch (e: SecurityException) {
-            // For example, a restriction on installing apps.
+        } catch (e: Exception) {
+            // For example, no storage for the session, too many open sessions or a restriction on installing apps.
             abandonAndCancel(pi, request)
             return
         }
@@ -687,8 +683,6 @@ class DummyActivity : Activity() {
         FreezeService.registerAppToFreeze(packageName)
         startService(Intent(this, FreezeService::class.java))
     }
-
-    private fun actionPublicFreezeAll() = forwardFreezeAllInList(this)
 
     private fun actionFreezeAllInList() {
         val list = intent.getStringArrayExtra(EXTRA_FREEZE_LIST)
@@ -874,9 +868,7 @@ class DummyActivity : Activity() {
 
     private fun actionStartFileShuttle() {
         if (!SettingsManager.getInstance().crossProfileFileChooserEnabled) {
-            // Answer at once so the other profile's Files request fails instead of waiting.
-            sendFileShuttle(intent, null)
-            finish()
+            refuseFileShuttle()
             return
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
@@ -894,9 +886,15 @@ class DummyActivity : Activity() {
             if (Utility.checkAllFileAccessPermission() && Utility.checkSystemAlertPermission(this)) {
                 doStartFileShuttle()
             } else {
-                finish()
+                refuseFileShuttle()
             }
         }
+    }
+
+    // Answer at once so the other profile's Files request fails instead of waiting for its timeout.
+    private fun refuseFileShuttle() {
+        sendFileShuttle(intent, null)
+        finish()
     }
 
     private fun doStartFileShuttle() {
@@ -981,7 +979,6 @@ class DummyActivity : Activity() {
          * Runs [stop] now, or on the main thread once every install and uninstall in this process has answered its
          * requester. A later stop replaces a waiting one.
          */
-        @JvmStatic
         fun runAfterInstallers(stop: Runnable) {
             synchronized(DummyActivity) {
                 if (installerRequests > 0) {
@@ -1014,14 +1011,12 @@ class DummyActivity : Activity() {
 
         // Requests that only answer the other profile wait for a busy instance. A launch or freeze is refused
         // instead: run later, it could undo a change the user made meanwhile.
-        @JvmStatic
         internal fun queuesWhileBusy(action: String?): Boolean = isFileShuttleAction(action) || FINALIZE_PROVISION == action
 
         private fun isFileShuttleAction(action: String?): Boolean =
             START_FILE_SHUTTLE == action || START_FILE_SHUTTLE_2 == action
 
         // The activity proxy may route through the other profile; only send an opaque handle.
-        @JvmStatic
         @Synchronized
         fun registerSameProcessRequest(intent: Intent) {
             val action = intent.action
@@ -1035,7 +1030,6 @@ class DummyActivity : Activity() {
             intent.putExtra(EXTRA_SAME_PROCESS_REQUEST, id)
         }
 
-        @JvmStatic
         @Synchronized
         internal fun takeSameProcessRequest(intent: Intent): Intent? {
             val id = intent.getStringExtra(EXTRA_SAME_PROCESS_REQUEST) ?: return null
@@ -1074,25 +1068,12 @@ class DummyActivity : Activity() {
                         }
                     }
                 }
-            } catch (e: IOException) {
-                false
-            } catch (e: RuntimeException) {
+            } catch (e: Exception) {
                 false
             } finally {
                 onSource(null)
             }
 
-        // The provider's size column; -1 if unknown.
-        private fun declaredSize(resolver: ContentResolver, uri: Uri): Long =
-            try {
-                resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
-                    if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else -1
-                } ?: -1
-            } catch (e: RuntimeException) {
-                -1
-            }
-
-        @JvmStatic
         internal fun isInstallerCallback(intent: Intent, expectedId: Uri?): Boolean =
             expectedId != null && expectedId == intent.data && PACKAGEINSTALLER_CALLBACK == intent.action
 

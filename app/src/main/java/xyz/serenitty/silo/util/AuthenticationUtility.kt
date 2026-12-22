@@ -37,25 +37,21 @@ object AuthenticationUtility {
     private const val EXTRA_NONCE = "nonce"
     private val nonceLock = Any()
     private val AUTH_HEX = Regex("[0-9A-F]{64}")
-    private const val HEX_DIGITS = "0123456789ABCDEF"
     private const val LINK_CIPHER = "AES/GCM/NoPadding"
     private const val LINK_IV_BYTES = 12
     private val LINK_DOMAIN = "silo-cross-profile-link-v1".toByteArray()
 
-    @JvmStatic
     fun createProvisioningKey(): String? {
         val key = randomHex()
         return if (LocalStorageManager.getInstance().saveProvisioningKey(key)) key else null
     }
 
     private fun randomHex(): String {
-        val bytes = ByteArray(32)
-        SecureRandom().nextBytes(bytes)
-        return bytesToHex(bytes)
+        val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        return bytes.toHexString(HexFormat.UpperCase)
     }
 
     // Call only from a permission-protected work-profile provisioning callback.
-    @JvmStatic
     fun acceptWorkProfileProvisioningKey(context: Context, intent: Intent): Boolean {
         if (!Utility.isWorkProfileOwner(context)) return false
 
@@ -73,18 +69,15 @@ object AuthenticationUtility {
         return if (storedKey == null) LocalStorageManager.getInstance().saveProvisioningKey(key) else storedKey == key
     }
 
-    @JvmStatic
     fun hasProvisioningKey(): Boolean = isValidHex(provisioningKey)
 
     private val provisioningKey: String?
         get() = LocalStorageManager.getInstance().getString(LocalStorageManager.PREF_AUTH_KEY)
 
-    @JvmStatic
     fun clearProvisioningKey() {
         LocalStorageManager.getInstance().remove(LocalStorageManager.PREF_AUTH_KEY)
     }
 
-    @JvmStatic
     fun signIntent(intent: Intent) {
         val key = provisioningKey
         val action = intent.action
@@ -95,10 +88,9 @@ object AuthenticationUtility {
         val signature = requireNotNull(intentMac(key, intent, timestamp, nonce)) { "Invalid intent payload" }
         intent.putExtra("timestamp", timestamp)
         intent.putExtra(EXTRA_NONCE, nonce)
-        intent.putExtra("signature", bytesToHex(signature))
+        intent.putExtra("signature", signature.toHexString(HexFormat.UpperCase))
     }
 
-    @JvmStatic
     fun checkIntent(intent: Intent): Boolean {
         val key = provisioningKey
         if (key == null || !isValidHex(key) || intent.action == null) return false
@@ -112,7 +104,7 @@ object AuthenticationUtility {
         if (signature == null || !isValidHex(signature) || nonce == null || !isValidHex(nonce)) return false
         val expected = intentMac(key, intent, timestamp, nonce)
         // Consume the nonce only for an authentic message, so forgeries cannot burn real ones.
-        return expected != null && MessageDigest.isEqual(expected, hexToBytes(signature))
+        return expected != null && MessageDigest.isEqual(expected, signature.hexToByteArray())
                 && consumeNonce(nonce, timestamp)
     }
 
@@ -126,21 +118,19 @@ object AuthenticationUtility {
             && LocalStorageManager.getInstance().saveUsedNonce(nonce, timestamp, now, FRESHNESS_MILLIS)
     }
 
-    @JvmStatic
     fun issueShortcutCredential(intent: Intent): Boolean {
         val key = provisioningKey
         if (key == null || !isValidHex(key) || !isShortcutCommand(intent)) return false
-        intent.putExtra(EXTRA_SHORTCUT_CREDENTIAL, bytesToHex(shortcutMac(key, intent)))
+        intent.putExtra(EXTRA_SHORTCUT_CREDENTIAL, shortcutMac(key, intent).toHexString(HexFormat.UpperCase))
         return true
     }
 
-    @JvmStatic
     fun checkShortcutCredential(intent: Intent): Boolean {
         val key = provisioningKey
         val credential = intent.getStringExtra(EXTRA_SHORTCUT_CREDENTIAL)
         return key != null && isValidHex(key) && credential != null && isValidHex(credential)
                 && isShortcutCommand(intent)
-                && MessageDigest.isEqual(shortcutMac(key, intent), hexToBytes(credential))
+                && MessageDigest.isEqual(shortcutMac(key, intent), credential.hexToByteArray())
     }
 
     private fun isShortcutCommand(intent: Intent): Boolean {
@@ -210,7 +200,6 @@ object AuthenticationUtility {
      * Encrypts a web address for the other profile's Silo. Android's forwarder can hand a cross-profile request to
      * another app that declares the same action; that app gets only this opaque value.
      */
-    @JvmStatic
     fun sealLink(url: String): String {
         val key = provisioningKey
         check(key != null && isValidHex(key)) { "Cannot seal without a provisioning key" }
@@ -221,7 +210,6 @@ object AuthenticationUtility {
     }
 
     /** The address [sealLink] sealed with this profile pair's key, or null. */
-    @JvmStatic
     fun openLink(sealed: String?): String? {
         val key = provisioningKey
         if (sealed == null || key == null || !isValidHex(key)) return null
@@ -258,23 +246,7 @@ object AuthenticationUtility {
         mac.update(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(value).array())
     }
 
-    private fun newMac(key: String): Mac = try {
-        Mac.getInstance(HMAC).apply { init(SecretKeySpec(hexToBytes(key), HMAC)) }
-    } catch (e: GeneralSecurityException) {
-        throw IllegalStateException("Cannot compute intent MAC", e)
-    }
+    private fun newMac(key: String): Mac = Mac.getInstance(HMAC).apply { init(SecretKeySpec(key.hexToByteArray(), HMAC)) }
 
     private fun isValidHex(value: String?): Boolean = value != null && AUTH_HEX.matches(value)
-
-    private fun bytesToHex(bytes: ByteArray): String = buildString(bytes.size * 2) {
-        for (byte in bytes) {
-            val value = byte.toInt() and 0xFF
-            append(HEX_DIGITS[value ushr 4])
-            append(HEX_DIGITS[value and 0x0F])
-        }
-    }
-
-    private fun hexToBytes(hex: String): ByteArray = ByteArray(hex.length / 2) { i ->
-        ((Character.digit(hex[i * 2], 16) shl 4) or Character.digit(hex[i * 2 + 1], 16)).toByte()
-    }
 }

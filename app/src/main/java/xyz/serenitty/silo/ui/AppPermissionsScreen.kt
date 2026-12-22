@@ -3,7 +3,6 @@ package xyz.serenitty.silo.ui
 import android.app.admin.DevicePolicyManager
 import android.os.Build
 import android.os.Bundle
-import android.os.RemoteException
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -83,9 +82,7 @@ fun AppPermissionsScreen(workService: IShelterService?, packageName: String, app
             withContext(Dispatchers.IO) { workService?.getAppPermissions(packageName) }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: RemoteException) {
-            null
-        } catch (e: RuntimeException) {
+        } catch (e: Exception) {
             null
         }
         permissions = bundle?.let(::appPermissions)
@@ -104,9 +101,7 @@ fun AppPermissionsScreen(workService: IShelterService?, packageName: String, app
                         withContext(Dispatchers.IO) { apply(workService) }
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (e: RemoteException) {
-                        false
-                    } catch (e: RuntimeException) {
+                    } catch (e: Exception) {
                         false
                     }
                     if (!applied) Toast.makeText(context, R.string.work_security_not_applied, Toast.LENGTH_SHORT).show()

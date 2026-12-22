@@ -51,10 +51,12 @@ class FileShuttleService : Service() {
             resetSuicideTask()
         }
 
-        override fun loadFiles(path: String?): List<Map<String, Serializable>> {
+        override fun loadFiles(path: String?, offset: Int): List<Map<String, Serializable>>? {
             resetSuicideTask()
             val storage = storagePath()
-            return storage.resolve(path).listFiles().orEmpty().mapNotNull { child ->
+            val page = storage.resolve(path).listFiles().orEmpty().sorted().drop(offset).take(PAGE_FILES)
+            if (page.isEmpty()) return null
+            return page.mapNotNull { child ->
                 val file = try {
                     storage.resolve(child.path)
                 } catch (e: SecurityException) {
@@ -168,7 +170,7 @@ class FileShuttleService : Service() {
     private fun storagePath() = FileShuttlePath(Environment.getExternalStorageDirectory())
 
     private fun mimeTypeOf(path: String): String? =
-        MimeTypeMap.getSingleton().getMimeTypeFromExtension(Utility.getFileExtension(path))
+        MimeTypeMap.getSingleton().getMimeTypeFromExtension(File(path).extension)
 
     private fun fileMeta(file: File, storage: FileShuttlePath): Map<String, Serializable> {
         val isRoot = file == storage.root
@@ -251,5 +253,6 @@ class FileShuttleService : Service() {
 
     companion object {
         const val TIMEOUT = 10000L
+        const val PAGE_FILES = 200
     }
 }

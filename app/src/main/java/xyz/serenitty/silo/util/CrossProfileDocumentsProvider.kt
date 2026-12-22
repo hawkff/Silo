@@ -126,17 +126,20 @@ class CrossProfileDocumentsProvider : DocumentsProvider() {
 
     override fun queryChildDocuments(parentDocumentId: String, projection: Array<String>?, sortOrder: String?): Cursor? {
         val service = ensureServiceBound()
-        val files = try {
-            service.loadFiles(parentDocumentId)
-        } catch (e: RemoteException) {
-            return null
-        }
         val result = MatrixCursor(projection ?: DEFAULT_DOCUMENT_PROJECTION)
         // Allow receiving notification on create / delete
         result.setNotificationUri(appContext.contentResolver,
             DocumentsContract.buildDocumentUri(AUTHORITY, parentDocumentId))
-        for (file in files) includeFile(result, file as Map<*, *>)
-        return result
+        try {
+            var offset = 0
+            while (true) {
+                val page = service.loadFiles(parentDocumentId, offset) ?: return result
+                for (file in page) includeFile(result, file as Map<*, *>)
+                offset += FileShuttleService.PAGE_FILES
+            }
+        } catch (e: RemoteException) {
+            return null
+        }
     }
 
     override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor? {

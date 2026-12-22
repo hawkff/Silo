@@ -100,15 +100,6 @@ object BackupCodec {
         json.encodeToString(BackupEnvelope.serializer(), BackupEnvelope(header, payload)).encodeToByteArray()
             .also { if (it.size > MAX_FILE_BYTES) throw tooLarge() }
 
-    fun read(input: InputStream, password: CharArray?): BackupPreview {
-        val bytes = input.readAtMost(MAX_FILE_BYTES + 1)
-        return try {
-            decode(bytes, password)
-        } finally {
-            bytes.fill(0)
-        }
-    }
-
     /** Parses and validates a backup without applying anything. Fails closed with [BackupException]. */
     fun decode(bytes: ByteArray, password: CharArray?): BackupPreview {
         if (bytes.size > MAX_FILE_BYTES) throw tooLarge()
