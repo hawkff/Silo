@@ -86,7 +86,9 @@ class HelperProvider : ContentProvider() {
                 return attempt(0)
             } catch (e: CommandFailedException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                // Debugging is on, and stays on, if Android itself refused the key.
+                if (e is NotPairedException && isDebuggingOn()) throw e
                 marker.createNewFile()
                 turnedOn = true
                 Settings.Global.putInt(context.contentResolver, ADB_WIFI, 1)
@@ -153,6 +155,9 @@ class HelperProvider : ContentProvider() {
             Thread.sleep(300)
         }
     }
+
+    // False on a phone that hides it from apps.
+    private fun isDebuggingOn() = runCatching { Settings.Global.getInt(requireContext().contentResolver, ADB_WIFI, 0) }.getOrDefault(0) == 1
 
     // Doesn't connect, because other apps' ports are here too.
     private fun isTaken(port: Int) = try {

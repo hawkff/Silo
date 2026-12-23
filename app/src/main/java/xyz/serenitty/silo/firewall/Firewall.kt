@@ -56,7 +56,7 @@ object Firewall {
         WORK_UNAVAILABLE(R.string.profile_unavailable),
         FAILED(R.string.firewall_failed),
 
-        /** The rules are set, but Android refused to unfreeze an app that waited for them. */
+        /** It worked, but Android refused to unfreeze an app that waited. */
         STILL_FROZEN(R.string.firewall_still_frozen),
 
         /** The app is free, but a failed change can have left its rule. */
@@ -114,10 +114,15 @@ object Firewall {
             var result = if (rules == null || freed.none { it in rules.set || it in rules.unsure }) Result.DONE
                 else apply(context, work, wanted, freed)
             // An app that still waits has to be free without Wi-Fi too. The next change removes a rule that is left.
-            if (!result.on && work.firewallHeld.containsAll(names)) result = Result.RULE_LEFT
+            if (!result.on && work.firewallHeld.containsAll(names)) {
+                savedRules(context)?.let { save(context, Rules(it.set - freed, it.unsure + freed)) }
+                result = Result.RULE_LEFT
+            }
+            if (!result.on) return result
             // Last, since it unfreezes the ones that waited.
-            if (result.on && !work.changeFirewallPackages(emptyList(), names)) return Result.FAILED
-            result
+            if (!work.changeFirewallPackages(emptyList(), names)) return Result.FAILED
+            val set = savedRules(context)?.set.orEmpty()
+            if (work.releaseFirewallApps(set.toIntArray())) result else Result.STILL_FROZEN
         } catch (e: Exception) {
             Log.w("Firewall", "Work did not answer", e)
             Result.WORK_UNAVAILABLE

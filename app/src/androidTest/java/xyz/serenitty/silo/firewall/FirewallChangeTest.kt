@@ -66,6 +66,12 @@ class FirewallChangeTest {
         assertTrue("The rule still has to go", Firewall.isOff(unsure, context))
         save(emptySet(), emptySet())
         assertFalse(Firewall.isOff(unsure, context))
+
+        // The rule was set, but Silo ended before the app was unfrozen.
+        save(setOf(UIDS.getValue(CHAT)), emptySet())
+        val blocked = FakeWork(listOf(CHAT), listOf(CHAT))
+        assertEquals(Firewall.Result.RULE_LEFT, Firewall.change(context, blocked, listOf(CHAT), block = false))
+        assertTrue(Firewall.isOff(blocked, context))
     }
 
     @Test
