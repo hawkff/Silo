@@ -88,7 +88,7 @@ private fun SettingChange.widening(): Sharing? = when (key) {
     // The app gets all of Work's traffic, so even a first one needs the user's choice.
     WorkSetting.VPN -> Sharing.VPN
     WorkSetting.RESTART_FREEZE -> Sharing.PROTECTION
-        .takeUnless { WorkSetting.packages(to).containsAll(from?.let(WorkSetting::packages).orEmpty()) }
+        .takeUnless { from != null && WorkSetting.packages(to).containsAll(WorkSetting.packages(from)) }
     in WorkSetting.KEYS -> Sharing.PROTECTION.takeUnless { to.boolean }
     else -> null
 }

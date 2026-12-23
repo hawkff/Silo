@@ -417,7 +417,12 @@ class AppListState(
             // The sheet opens the permissions screen itself.
             AppAction.PERMISSIONS -> Unit
             AppAction.AUTO_FREEZE -> mark(listOf(app), item.checked != true)
-            AppAction.RESTART_FREEZE -> if (item.checked == true) setRestartFreeze(app, false) else restartFreezeWarning = app
+            AppAction.RESTART_FREEZE -> when {
+                item.checked == true -> setRestartFreeze(app, false)
+                isAlwaysOnVpn(service, packageName) -> Toast.makeText(context,
+                    context.getString(R.string.freeze_refused_vpn, app.displayLabel), Toast.LENGTH_LONG).show()
+                else -> restartFreezeWarning = app
+            }
             AppAction.REFREEZE_NOTIFICATION -> {
                 val ok = try {
                     service.setRefreezeNotificationEnabled(packageName, item.checked != true)

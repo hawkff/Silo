@@ -2,7 +2,9 @@ package xyz.serenitty.silo.receivers
 
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -25,7 +27,11 @@ class RestartFreezeReceiver : BroadcastReceiver() {
         if (!Utility.isWorkProfileOwner(context)) return
         when (intent.action) {
             Intent.ACTION_LOCKED_BOOT_COMPLETED -> freeze(context)
-            ACTION_UNFREEZE -> unfreeze(context)
+            // The apps the notification names; the list can have changed since.
+            ACTION_UNFREEZE -> {
+                Utility.unfreeze(context, intent.getStringArrayExtra(EXTRA_PACKAGES).orEmpty().toList())
+                notifications(context).cancel(NOTIFICATION_ID)
+            }
         }
     }
 
@@ -35,7 +41,8 @@ class RestartFreezeReceiver : BroadcastReceiver() {
         // Android sends the broadcast each time Work is turned on, too. No restart happened then.
         if (boot == prefs.getInt(KEY_BOOT, -1)) return
         val packages = context.packageManager
-        val frozen = packages(context).filter { hide(context, it) }.map {
+        val frozen = packages(context).filter { hide(context, it) }
+        val labels = frozen.map {
             try {
                 packages.getApplicationLabel(packages.getApplicationInfo(it, PackageManager.MATCH_UNINSTALLED_PACKAGES))
             } catch (e: PackageManager.NameNotFoundException) {
@@ -44,10 +51,12 @@ class RestartFreezeReceiver : BroadcastReceiver() {
         }
         prefs.edit().putInt(KEY_BOOT, boot).commit()
         if (frozen.isEmpty() || !Utility.canNotify(context, Utility.IMPORTANT_CHANNEL)) return
-        val text = context.getString(R.string.restart_freeze_text, frozen.joinToString())
+        val text = context.getString(R.string.restart_freeze_text, labels.joinToString())
         val unfreeze = PendingIntent.getBroadcast(context, 0,
-            Intent(context, RestartFreezeReceiver::class.java).setAction(ACTION_UNFREEZE), PendingIntent.FLAG_IMMUTABLE)
-        context.getSystemService(NotificationManager::class.java)!!.notify(NOTIFICATION_ID, Utility.buildNotification(context,
+            Intent(context, RestartFreezeReceiver::class.java).setAction(ACTION_UNFREEZE)
+                .putExtra(EXTRA_PACKAGES, frozen.toTypedArray()),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        notifications(context).notify(NOTIFICATION_ID, Utility.buildNotification(context,
             context.getString(R.string.restart_freeze_title), text, R.drawable.ic_notification_white_24dp, important = true)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -64,15 +73,11 @@ class RestartFreezeReceiver : BroadcastReceiver() {
         false
     }
 
-    private fun unfreeze(context: Context) {
-        Utility.unfreeze(context, packages(context))
-        context.getSystemService(NotificationManager::class.java)!!.cancel(NOTIFICATION_ID)
-    }
-
     companion object {
         /** The android:process of this receiver. */
         const val PROCESS = ":restart"
         private const val ACTION_UNFREEZE = BuildConfig.APPLICATION_ID + ".action.UNFREEZE_AFTER_RESTART"
+        private const val EXTRA_PACKAGES = "packages"
         private const val KEY_PACKAGES = "packages"
         private const val KEY_BOOT = "boot_count"
         private const val NOTIFICATION_ID = 0x5e570
@@ -80,6 +85,17 @@ class RestartFreezeReceiver : BroadcastReceiver() {
         // Readable before the first unlock.
         private fun prefs(context: Context): SharedPreferences =
             context.createDeviceProtectedStorageContext().getSharedPreferences("restart_freeze", Context.MODE_PRIVATE)
+
+        private fun notifications(context: Context) = context.getSystemService(NotificationManager::class.java)!!
+
+        /** Clears the notification once none of the chosen apps is frozen any more, however that happened. */
+        fun onUnfrozen(context: Context) {
+            val packages = packages(context)
+            if (packages.isEmpty()) return
+            val policy = context.getSystemService(DevicePolicyManager::class.java)!!
+            val admin = ComponentName(context, ShelterDeviceAdminReceiver::class.java)
+            if (packages.none { policy.isApplicationHidden(admin, it) }) notifications(context).cancel(NOTIFICATION_ID)
+        }
 
         private fun bootCount(context: Context) = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
 

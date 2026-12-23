@@ -32,6 +32,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.net.toUri
 import xyz.serenitty.silo.R
+import xyz.serenitty.silo.receivers.RestartFreezeReceiver
 import xyz.serenitty.silo.receivers.ShelterDeviceAdminReceiver
 import xyz.serenitty.silo.services.IShelterService
 import xyz.serenitty.silo.ui.CrossProfileLinkActivity
@@ -471,6 +472,7 @@ object Utility {
             }
         } finally {
             savePackageState(context)
+            RestartFreezeReceiver.onUnfrozen(context)
         }
     }
 
