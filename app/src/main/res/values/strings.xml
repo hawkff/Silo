@@ -68,6 +68,15 @@
     <string name="create_unfreeze_shortcut">Add unfreeze and launch shortcut</string>
     <string name="unfreeze_and_launch">Unfreeze and launch</string>
     <string name="auto_freeze">Auto freeze</string>
+    <string name="copy_app">Make a separate copy</string>
+    <string name="copy_update">Update this copy</string>
+    <string name="copy_confirm_title">Make a separate copy of %s?</string>
+    <string name="copy_confirm">Make copy</string>
+    <string name="copy_confirm_text">The copy is an app of its own in this profile, with its own accounts and data. Silo gives it a new app ID and signs it with a key on this phone.\n\n<b>Some apps notice that.</b> Banking apps and games may not start or sign in. Notifications and Google sign-in may not work. Some services ban accounts that use changed apps.\n\nApp stores don’t update a copy. After the original app updates, choose Update this copy. If you uninstall Silo, its copies can’t be updated any more.</string>
+    <string name="copy_done">Copy installed.</string>
+    <string name="copy_updated">Copy updated.</string>
+    <string name="copy_needs_original">Install the original app in this profile first: %s</string>
+    <string name="copy_failed">Couldn’t install the copy. The app may not allow it, storage may be low, or the copy was made by another Silo, such as the one in the other profile.</string>
     <string name="restart_freeze">Keep frozen after restart</string>
     <string name="restart_freeze_confirm_title">Keep %s frozen after each restart?</string>
     <string name="restart_freeze_confirm_text">Use this with a firewall that loses its rules when the phone restarts, such as ShizuWall. Silo freezes the app before you first unlock the phone and notifies you. Turn your firewall on, then unfreeze the app.\n\n<b>Silo can’t see whether the firewall is on.</b> An app that Android lets run before the first unlock, such as an alarm clock, may connect before Silo freezes it.</string>

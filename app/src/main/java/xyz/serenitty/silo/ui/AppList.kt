@@ -150,6 +150,17 @@ fun AppList(
         }
     }
     list.menu?.let { AppMenuSheet(list, it, hazeState, onOpenPermissions) }
+    list.copyWarning?.let { app ->
+        SiloDialog(
+            hazeState,
+            title = stringResource(R.string.copy_confirm_title, app.displayLabel),
+            text = textResource(R.string.copy_confirm_text),
+            dismissLabel = stringResource(R.string.cancel),
+            onDismiss = { list.copyWarning = null },
+            confirmLabel = stringResource(R.string.copy_confirm),
+            onConfirm = { list.copy(app) },
+        )
+    }
     list.restartFreezeWarning?.let { app ->
         SiloDialog(
             hazeState,

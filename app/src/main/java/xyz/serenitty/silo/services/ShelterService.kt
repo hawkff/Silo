@@ -22,6 +22,7 @@ import xyz.serenitty.silo.receivers.RefreezeNotificationReceiver
 import xyz.serenitty.silo.receivers.RestartFreezeReceiver
 import xyz.serenitty.silo.receivers.ShelterDeviceAdminReceiver
 import xyz.serenitty.silo.ui.DummyActivity
+import xyz.serenitty.silo.util.AppCopier
 import xyz.serenitty.silo.util.ApplicationInfoWrapper
 import xyz.serenitty.silo.util.FileProviderProxy
 import xyz.serenitty.silo.util.SettingsManager
@@ -159,6 +160,20 @@ class ShelterService : Service() {
                 FileProviderProxy.releaseForward(this@ShelterService, forward)
                 throw IllegalStateException("Could not start the installer")
             }
+        }
+
+        override fun copyApp(app: ApplicationInfoWrapper, callback: IAppInstallCallback) {
+            val original = AppCopier.originalOf(app.packageName)
+            val name = if (original != null) app.packageName else AppCopier.nextName(packageManager, app.packageName)
+            if (name == null) {
+                callback.callback(RESULT_CANNOT_COPY)
+                return
+            }
+            val intent = Intent(DummyActivity.INSTALL_PACKAGE)
+            intent.component = ComponentName(this@ShelterService, DummyActivity::class.java)
+            intent.putExtra("package", name)
+            intent.putExtra("copy_of", original ?: app.packageName)
+            startInDummyActivityOrCancel(intent, callback, RESULT_CANNOT_COPY)
         }
 
         override fun uninstallApp(app: ApplicationInfoWrapper, callback: IAppInstallCallback) {
@@ -324,10 +339,10 @@ class ShelterService : Service() {
     }
 
     // These requests register no forwarder; a failed launch only needs an answer, so the caller isn't left waiting.
-    private fun startInDummyActivityOrCancel(intent: Intent, callback: IAppInstallCallback) {
+    private fun startInDummyActivityOrCancel(intent: Intent, callback: IAppInstallCallback, failure: Int = Activity.RESULT_CANCELED) {
         if (startInDummyActivity(intent, callback)) return
         try {
-            callback.callback(Activity.RESULT_CANCELED)
+            callback.callback(failure)
         } catch (ignored: RemoteException) {
         }
     }
@@ -408,6 +423,8 @@ class ShelterService : Service() {
         const val RESULT_ALWAYS_ON_VPN = 100002
         // Android didn't answer, or the process waiting for it ended; the install or uninstall may still have happened.
         const val RESULT_NOT_CONFIRMED = 100003
+
+        const val RESULT_CANNOT_COPY = 100004
 
         private const val APP_FLAGS = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
         private const val NOTIFICATION_ID = 0x49a11

@@ -7,6 +7,10 @@
   change at once.
 - Touch and hold an app to select several. In Work, freeze, unfreeze or mark
   the selected apps with Auto freeze. In Personal, clone them to Work.
+- Make a separate copy, in an app's actions, installs a second app from it in
+  the same profile, with its own accounts and data. Make as many as you need.
+  Some apps, such as banking apps and games, don't work as copies. App stores
+  don't update copies, so Silo has Update this copy for that.
 - Install split APKs into Work from an .apks, .xapk or .apkm file. Silo
   doesn't install extra data files (OBB) that some .xapk files contain.
 - Backups include Work profile security: restrictions, links, calendar access,

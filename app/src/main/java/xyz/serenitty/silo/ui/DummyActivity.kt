@@ -27,6 +27,7 @@ import android.os.Process
 import android.os.RemoteException
 import android.os.SystemClock
 import android.os.UserManager
+import android.util.Log
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import xyz.serenitty.silo.BuildConfig
@@ -39,6 +40,7 @@ import xyz.serenitty.silo.services.IAppInstallCallback
 import xyz.serenitty.silo.services.IFileShuttleService
 import xyz.serenitty.silo.services.IFileShuttleServiceCallback
 import xyz.serenitty.silo.services.ShelterService
+import xyz.serenitty.silo.util.AppCopier
 import xyz.serenitty.silo.util.AuthenticationUtility
 import xyz.serenitty.silo.util.FileProviderProxy
 import xyz.serenitty.silo.util.InstallationProgressListener
@@ -385,8 +387,16 @@ class DummyActivity : Activity() {
             if (resumed) startConfirmation()
             return
         }
-        appInstallFinished(if (status == PackageInstaller.STATUS_SUCCESS) RESULT_OK else RESULT_CANCELED)
+        appInstallFinished(when (status) {
+            PackageInstaller.STATUS_SUCCESS -> RESULT_OK
+            PackageInstaller.STATUS_FAILURE_ABORTED -> RESULT_CANCELED
+            else -> failure(request)
+        })
     }
+
+    // The user chose to copy an app that installs fine otherwise, so its failure needs an explanation.
+    private fun failure(request: InstallerRequest) =
+        if (request.intent.hasExtra("copy_of")) ShelterService.RESULT_CANNOT_COPY else RESULT_CANCELED
 
     private fun startConfirmation() {
         val request = installerRequest ?: return
@@ -497,6 +507,10 @@ class DummyActivity : Activity() {
             return
         }
         val extras = request.intent
+        extras.getStringExtra("copy_of")?.let { original ->
+            installThroughSession(request) { session -> writeCopy(applicationContext, original, extras.getStringExtra("package")!!, session) }
+            return
+        }
         // A cloned app's own APK, or a forwarded APK: a FileProviderProxy Uri for a descriptor the other profile sent.
         // Silo copies either into a PackageInstaller session on every Android version, so the installer never
         // receives a grant to read it.
@@ -507,10 +521,15 @@ class DummyActivity : Activity() {
             appInstallFinished(RESULT_CANCELED)
             return
         }
-        installThroughSession(request, uri, extras.getStringArrayExtra("split_apks"))
+        val uris = listOf(uri) + extras.getStringArrayExtra("split_apks").orEmpty().map { Uri.fromFile(File(it)) }
+        val resolver = applicationContext.contentResolver
+        installThroughSession(request) { session ->
+            writeApks(resolver, uris, session, extras.getBooleanExtra("apk_archive", false)) { request.copySource = it }
+        }
     }
 
-    private fun installThroughSession(request: InstallerRequest, uri: Uri, splitApks: Array<String>?) {
+    // Runs [write] off the main thread; it returns whether the session has everything.
+    private fun installThroughSession(request: InstallerRequest, write: (PackageInstaller.Session) -> Boolean) {
         val pi = packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         val session = try {
@@ -523,7 +542,7 @@ class DummyActivity : Activity() {
         }
         showInstallerProgress(pi, request)
         request.createCallback(this)
-        writeInBackground(request, uri, splitApks, session) { written ->
+        writeInBackground(session, write) { written ->
             // True destruction cancels the callback; a configuration relaunch keeps it.
             val callback = request.callback
             val committed = written && callback != null && try {
@@ -541,7 +560,7 @@ class DummyActivity : Activity() {
                 session.close()
             }
             // This runs on the main thread.
-            if (committed) request.awaitAnswer(ANSWER_TIMEOUT_MILLIS) else request.end(RESULT_CANCELED)
+            if (committed) request.awaitAnswer(ANSWER_TIMEOUT_MILLIS) else request.end(failure(request))
         }
     }
 
@@ -557,14 +576,14 @@ class DummyActivity : Activity() {
     }
 
     // Android gave no session, or Silo drops the one it gave; the requester hears back once.
-    private fun abandonAndCancel(pi: PackageInstaller, request: InstallerRequest) {
+    private fun abandonAndCancel(pi: PackageInstaller, request: InstallerRequest, resultCode: Int = failure(request)) {
         if (request.sessionId != -1) {
             try {
                 pi.abandonSession(request.sessionId)
             } catch (ignored: RuntimeException) {
             }
         }
-        appInstallFinished(RESULT_CANCELED)
+        appInstallFinished(resultCode)
     }
 
     // The user stops waiting. Android's result still wins if it arrived first; a later one is ignored.
@@ -576,18 +595,14 @@ class DummyActivity : Activity() {
         } catch (e: IOException) {
             // Closing is all that matters.
         }
-        abandonAndCancel(pi, request)
+        abandonAndCancel(pi, request, RESULT_CANCELED)
     }
 
-    // Copies the APKs into the session off the main thread, then reports on it.
-    private fun writeInBackground(request: InstallerRequest, baseUri: Uri, splitApks: Array<String>?,
-                                  session: PackageInstaller.Session, callback: (written: Boolean) -> Unit) {
-        val uris = listOf(baseUri) + splitApks.orEmpty().map { Uri.fromFile(File(it)) }
-
-        val archive = request.intent.getBooleanExtra("apk_archive", false)
+    private fun writeInBackground(session: PackageInstaller.Session, write: (PackageInstaller.Session) -> Boolean,
+                                  callback: (written: Boolean) -> Unit) {
         val application = applicationContext
         Thread {
-            val written = writeApks(application.contentResolver, uris, session, archive) { request.copySource = it }
+            val written = write(session)
             ContextCompat.getMainExecutor(application).execute { callback(written) }
         }.start()
     }
@@ -1083,6 +1098,13 @@ class DummyActivity : Activity() {
             } finally {
                 onSource(null)
             }
+
+        private fun writeCopy(context: Context, original: String, copy: String, session: PackageInstaller.Session): Boolean = try {
+            AppCopier.copy(context, original, copy) { writeApks(context.contentResolver, listOf(Uri.fromFile(it)), session) }
+        } catch (e: Exception) {
+            Log.w("DummyActivity", "Could not copy an app", e)
+            false
+        }
 
         // Copies every APK of an archive and returns how many bytes the archive has, or -1 to refuse it. Android commits
         // the APKs only together, as one app with one signature.

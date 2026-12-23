@@ -26,6 +26,7 @@ import xyz.serenitty.silo.services.IGetAppsCallback
 import xyz.serenitty.silo.services.ILoadIconCallback
 import xyz.serenitty.silo.services.IShelterService
 import xyz.serenitty.silo.services.ShelterService
+import xyz.serenitty.silo.util.AppCopier
 import xyz.serenitty.silo.util.ApplicationInfoWrapper
 import xyz.serenitty.silo.util.LocalStorageManager
 import xyz.serenitty.silo.util.Utility
@@ -34,7 +35,7 @@ import kotlin.concurrent.thread
 
 enum class AppAction {
     CLONE, UNFREEZE, FREEZE, LAUNCH, ALLOW_WIDGETS, ALLOW_INTERACTION, AUTO_FREEZE, RESTART_FREEZE, REFREEZE_NOTIFICATION,
-    CREATE_SHORTCUT, PERMISSIONS, UNINSTALL,
+    CREATE_SHORTCUT, PERMISSIONS, COPY, UPDATE_COPY, UNINSTALL,
 }
 
 /** One entry of an app's action sheet. [checked] is null for plain actions. */
@@ -71,6 +72,9 @@ class AppListState(
     var menu by mutableStateOf<AppMenu?>(null)
     /** Apps to clone once the user has read the MIUI warning. */
     var miuiCloneWarning by mutableStateOf<List<ApplicationInfoWrapper>?>(null)
+    /** An app to copy, once the user has read what copies can't do. */
+    var copyWarning by mutableStateOf<ApplicationInfoWrapper?>(null)
+
     /** An app to freeze after each restart, once the user has read what that does. */
     var restartFreezeWarning by mutableStateOf<ApplicationInfoWrapper?>(null)
     var selecting by mutableStateOf(false)
@@ -371,6 +375,11 @@ class AppListState(
         } else if (isServiceAlive(connection.workService)) {
             items += AppMenuItem(AppAction.CLONE, R.string.clone_to_work_profile)
         }
+        if (!app.isSystem) items += if (AppCopier.originalOf(app.packageName) == null) {
+            AppMenuItem(AppAction.COPY, R.string.copy_app)
+        } else {
+            AppMenuItem(AppAction.UPDATE_COPY, R.string.copy_update)
+        }
         // System apps can't be uninstalled, only frozen.
         if (!app.isSystem) items += AppMenuItem(AppAction.UNINSTALL, R.string.uninstall_app)
         if (items.isNotEmpty()) menu = AppMenu(app, items)
@@ -385,6 +394,8 @@ class AppListState(
         when (item.action) {
             AppAction.CLONE -> clone(listOf(app))
             AppAction.UNINSTALL -> installOrUninstall(app, false)
+            AppAction.COPY -> copyWarning = app
+            AppAction.UPDATE_COPY -> copy(app)
             AppAction.FREEZE, AppAction.UNFREEZE -> {
                 val freeze = item.action == AppAction.FREEZE
                 val done = try {
@@ -537,6 +548,46 @@ class AppListState(
         }
         if (!sent) Toast.makeText(context, R.string.profile_unavailable, Toast.LENGTH_LONG).show()
         return sent
+    }
+
+    /** Makes a separate app from [app] in this profile, or updates [app] if it is such a copy. */
+    fun copy(app: ApplicationInfoWrapper) {
+        copyWarning = null
+        val original = AppCopier.originalOf(app.packageName)
+        if (original != null && apps.none { it.packageName == original }) {
+            Toast.makeText(context, context.getString(R.string.copy_needs_original, original), Toast.LENGTH_LONG).show()
+            return
+        }
+        val service = service?.takeIf(::isServiceAlive)
+        if (service == null) {
+            Toast.makeText(context, R.string.profile_unavailable, Toast.LENGTH_LONG).show()
+            return
+        }
+        val application = context.applicationContext
+        val workTarget = service.takeIf { work }
+        val callback = object : InstallReply() {
+            override fun onResult(result: Int) {
+                val message = when (result) {
+                    Activity.RESULT_OK -> if (original == null) R.string.copy_done else R.string.copy_updated
+                    ShelterService.RESULT_CANNOT_COPY -> R.string.copy_failed
+                    ShelterService.RESULT_NOT_CONFIRMED -> R.string.install_result_unconfirmed
+                    else -> return
+                }
+                MAIN.post {
+                    if (result != ShelterService.RESULT_CANNOT_COPY) {
+                        workTarget?.let { AutomaticBackups.get(application).onSettingsChanged(it) }
+                    }
+                    Toast.makeText(application, message, Toast.LENGTH_LONG).show()
+                    refreshActive()
+                }
+            }
+        }
+        try {
+            service.copyApp(app, callback)
+            callback.watch(service.asBinder())
+        } catch (e: RemoteException) {
+            Toast.makeText(context, R.string.profile_unavailable, Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun loadIconAndAddUnfreezeShortcut(app: ApplicationInfoWrapper, linkedApps: List<ApplicationInfoWrapper>?) {
