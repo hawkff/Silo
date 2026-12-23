@@ -558,7 +558,11 @@ class AppListState(
             Toast.makeText(context, context.getString(R.string.copy_needs_original, original), Toast.LENGTH_LONG).show()
             return
         }
-        val service = service?.takeIf(::isServiceAlive) ?: return
+        val service = service?.takeIf(::isServiceAlive)
+        if (service == null) {
+            Toast.makeText(context, R.string.profile_unavailable, Toast.LENGTH_LONG).show()
+            return
+        }
         val application = context.applicationContext
         val workTarget = service.takeIf { work }
         val callback = object : InstallReply() {

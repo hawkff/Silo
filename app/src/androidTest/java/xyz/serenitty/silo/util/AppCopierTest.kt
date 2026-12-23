@@ -68,6 +68,6 @@ class AppCopierTest {
             true
         })
         assertEquals(1, files)
-        assertTrue(context.cacheDir.resolve("copies").exists().not())
+        assertEquals(emptyList<String>(), context.cacheDir.list()!!.filter { it.startsWith("copy-") })
     }
 }

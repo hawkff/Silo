@@ -14,6 +14,7 @@ import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.cert.X509Certificate
+import java.util.UUID
 import java.util.zip.CRC32
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
@@ -28,15 +29,17 @@ import javax.security.auth.x500.X500Principal
 object AppCopier {
     private val COPY = Regex("(.+)\\.silo(\\d+)")
     private val DEX = Regex("classes\\d*\\.dex")
+    private const val FLAGS = PackageManager.GET_PROVIDERS or PackageManager.GET_PERMISSIONS or
+        PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
     private const val KEYSTORE = "AndroidKeyStore"
     private const val KEY = "app_copies"
 
     /** The package a copy was made from, or null for any other app. */
     fun originalOf(packageName: String): String? = COPY.matchEntire(packageName)?.groupValues?.get(1)
 
-    /** A name no app on the phone has. Profiles share package names, and the other profile's Silo has another key. */
-    fun nextName(packages: PackageManager, original: String): String =
-        generateSequence(2) { it + 1 }.map { "$original.silo$it" }.first {
+    /** A name no app on the phone has, or null after too many copies. Profiles share package names, and the other profile's Silo has another key. */
+    fun nextName(packages: PackageManager, original: String): String? =
+        (2 until 2 + DexConstants.MAX_COPIES).map { "$original.silo$it" }.firstOrNull {
             try {
                 packages.getPackageInfo(it, PackageManager.MATCH_UNINSTALLED_PACKAGES)
                 false
@@ -51,8 +54,7 @@ object AppCopier {
      */
     fun copy(context: Context, original: String, copy: String, write: (File) -> Boolean): Boolean {
         val packages = context.packageManager
-        val info = packages.getPackageInfo(original, PackageManager.GET_PROVIDERS or PackageManager.GET_PERMISSIONS
-            or PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES)
+        val info = packages.getPackageInfo(original, FLAGS)
         val app = info.applicationInfo!!
         val apks = (listOf(app.sourceDir) + app.splitSourceDirs.orEmpty()).map(::File)
         val number = copy.substringAfterLast(".silo")
@@ -63,11 +65,16 @@ object AppCopier {
         for (apk in apks) ZipFile(apk).use { zip ->
             for (entry in zip.entries()) if (DEX.matches(entry.name)) constants.scan(zip.getInputStream(entry).use { it.readBytes() })
         }
-        constants.choose()
+        constants.choose(try {
+            val current = packages.getPackageInfo(copy, FLAGS)
+            current.providers.orEmpty().flatMap { it.authority.orEmpty().split(';') }.toSet() + current.permissions.orEmpty().map { it.name }
+        } catch (e: PackageManager.NameNotFoundException) {
+            emptySet() // A new copy.
+        })
         val names = CopyNames(original, copy, "${packages.getApplicationLabel(app)} $number", authorities, permissions,
             constants.replacements)
-        val dir = File(context.cacheDir, "copies")
-        dir.deleteRecursively()
+        // One of its own, since a canceled copy can still be at work. Android clears the cache if Silo is killed first.
+        val dir = File(context.cacheDir, "copy-${UUID.randomUUID()}")
         check(dir.mkdirs())
         try {
             return apks.all { apk ->

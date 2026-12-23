@@ -164,11 +164,16 @@ class ShelterService : Service() {
 
         override fun copyApp(app: ApplicationInfoWrapper, callback: IAppInstallCallback) {
             val original = AppCopier.originalOf(app.packageName)
+            val name = if (original != null) app.packageName else AppCopier.nextName(packageManager, app.packageName)
+            if (name == null) {
+                callback.callback(RESULT_CANNOT_COPY)
+                return
+            }
             val intent = Intent(DummyActivity.INSTALL_PACKAGE)
             intent.component = ComponentName(this@ShelterService, DummyActivity::class.java)
-            intent.putExtra("package", if (original != null) app.packageName else AppCopier.nextName(packageManager, app.packageName))
+            intent.putExtra("package", name)
             intent.putExtra("copy_of", original ?: app.packageName)
-            startInDummyActivityOrCancel(intent, callback)
+            startInDummyActivityOrCancel(intent, callback, RESULT_CANNOT_COPY)
         }
 
         override fun uninstallApp(app: ApplicationInfoWrapper, callback: IAppInstallCallback) {
@@ -334,10 +339,10 @@ class ShelterService : Service() {
     }
 
     // These requests register no forwarder; a failed launch only needs an answer, so the caller isn't left waiting.
-    private fun startInDummyActivityOrCancel(intent: Intent, callback: IAppInstallCallback) {
+    private fun startInDummyActivityOrCancel(intent: Intent, callback: IAppInstallCallback, failure: Int = Activity.RESULT_CANCELED) {
         if (startInDummyActivity(intent, callback)) return
         try {
-            callback.callback(Activity.RESULT_CANCELED)
+            callback.callback(failure)
         } catch (ignored: RemoteException) {
         }
     }

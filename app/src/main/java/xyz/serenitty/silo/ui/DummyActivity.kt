@@ -576,14 +576,14 @@ class DummyActivity : Activity() {
     }
 
     // Android gave no session, or Silo drops the one it gave; the requester hears back once.
-    private fun abandonAndCancel(pi: PackageInstaller, request: InstallerRequest) {
+    private fun abandonAndCancel(pi: PackageInstaller, request: InstallerRequest, resultCode: Int = failure(request)) {
         if (request.sessionId != -1) {
             try {
                 pi.abandonSession(request.sessionId)
             } catch (ignored: RuntimeException) {
             }
         }
-        appInstallFinished(RESULT_CANCELED)
+        appInstallFinished(resultCode)
     }
 
     // The user stops waiting. Android's result still wins if it arrived first; a later one is ignored.
@@ -595,7 +595,7 @@ class DummyActivity : Activity() {
         } catch (e: IOException) {
             // Closing is all that matters.
         }
-        abandonAndCancel(pi, request)
+        abandonAndCancel(pi, request, RESULT_CANCELED)
     }
 
     private fun writeInBackground(session: PackageInstaller.Session, write: (PackageInstaller.Session) -> Boolean,

@@ -8,7 +8,7 @@ import java.util.zip.Adler32
 /**
  * Finds [names] that an app's code holds as constants and gives each a replacement of the same length, so that it can
  * change in place. Android requires a DEX file's strings in order, so a replacement has to keep its string's position.
- * [number] tells the copies of one app apart: no two of up to [ALPHABET]'s length get the same replacement.
+ * [number] tells the copies of one app apart: up to [MAX_COPIES] of them get different replacements.
  *
  * Strings are handled as Latin-1 text, one character per byte, which sorts as Android sorts them.
  */
@@ -29,16 +29,20 @@ internal class DexConstants(private val names: Set<String>, private val number: 
         }
     }
 
-    fun choose() {
+    /**
+     * Prefers a replacement among the names in [current], which an update of a copy passes so that its data can keep
+     * referring to them. Throws if a name has none that fits: the app's code and manifest would disagree.
+     */
+    fun choose(current: Set<String> = emptySet()) {
         for ((name, places) in found) {
-            if (name.length < 2) continue
-            val last = ALPHABET[number % ALPHABET.length]
-            replacements[name] = ALPHABET.asSequence().map { name.dropLast(2) + it + last }
+            val last = ALPHABET[number % MAX_COPIES]
+            val candidates = ALPHABET.map { name.dropLast(2) + it + last }.sortedByDescending { it in current }
+            replacements[name] = candidates
                 .firstOrNull { candidate ->
                     candidate != name && candidate !in names && candidate !in replacements.values && places.all { strings ->
                         strings.map { apply(replace(it, name, candidate) ?: it) }.zipWithNext().all { (a, b) -> a < b }
                     }
-                } ?: continue
+                } ?: error("No replacement fits $name")
         }
     }
 
@@ -119,7 +123,8 @@ internal class DexConstants(private val names: Set<String>, private val number: 
         }
     }
 
-    private companion object {
-        const val ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
+    companion object {
+        private const val ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
+        const val MAX_COPIES = ALPHABET.length
     }
 }
