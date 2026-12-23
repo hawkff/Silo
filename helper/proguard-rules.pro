@@ -1,0 +1,1 @@
+-keep class xyz.serenitty.silo.helper.FirewallCommand { public static void main(java.lang.String[]); }

@@ -4,8 +4,10 @@ import android.R.attr
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import androidx.annotation.RequiresApi
 import com.android.apksig.ApkSigner
 import java.io.File
 import java.nio.ByteBuffer
@@ -114,7 +116,14 @@ object AppCopier {
         }
     }
 
-    private fun sign(source: File, target: File) {
+    /** Whether this Silo signed [packageName], as [sign] does. */
+    @RequiresApi(Build.VERSION_CODES.P)
+    internal fun signed(context: Context, packageName: String): Boolean {
+        val certificate = KeyStore.getInstance(KEYSTORE).apply { load(null) }.getCertificate(KEY) ?: return false
+        return context.packageManager.hasSigningCertificate(packageName, certificate.encoded, PackageManager.CERT_INPUT_RAW_X509)
+    }
+
+    internal fun sign(source: File, target: File) {
         val (key, certificate) = signingKey()
         // Signature scheme 2 covers every Android version that Silo runs on.
         ApkSigner.Builder(listOf(ApkSigner.SignerConfig.Builder("silo", key, listOf(certificate)).build()))

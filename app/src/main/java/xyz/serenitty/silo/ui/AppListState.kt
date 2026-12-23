@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import xyz.serenitty.silo.R
 import xyz.serenitty.silo.backup.AutomaticBackups
+import xyz.serenitty.silo.firewall.Firewall
 import xyz.serenitty.silo.services.IGetAppsCallback
 import xyz.serenitty.silo.services.ILoadIconCallback
 import xyz.serenitty.silo.services.IShelterService
@@ -35,7 +36,7 @@ import kotlin.concurrent.thread
 
 enum class AppAction {
     CLONE, UNFREEZE, FREEZE, LAUNCH, ALLOW_WIDGETS, ALLOW_INTERACTION, AUTO_FREEZE, RESTART_FREEZE, REFREEZE_NOTIFICATION,
-    CREATE_SHORTCUT, PERMISSIONS, COPY, UPDATE_COPY, UNINSTALL,
+    ALLOW_NETWORK, CREATE_SHORTCUT, PERMISSIONS, COPY, UPDATE_COPY, UNINSTALL,
 }
 
 /** One entry of an app's action sheet. [checked] is null for plain actions. */
@@ -72,6 +73,8 @@ class AppListState(
     var menu by mutableStateOf<AppMenu?>(null)
     /** Apps to clone once the user has read the MIUI warning. */
     var miuiCloneWarning by mutableStateOf<List<ApplicationInfoWrapper>?>(null)
+    /** Apps to clone to Work once the user has chosen whether they get network access. */
+    var cloneChoice by mutableStateOf<List<ApplicationInfoWrapper>?>(null)
     /** An app to copy, once the user has read what copies can't do. */
     var copyWarning by mutableStateOf<ApplicationInfoWrapper?>(null)
 
@@ -271,7 +274,9 @@ class AppListState(
         AppMenuItem(AppAction.UNFREEZE, R.string.unfreeze_app),
         AppMenuItem(AppAction.AUTO_FREEZE, R.string.auto_freeze, selection.all { it.packageName == FRAMEWORK_PACKAGE || isMarked(it) }),
         AppMenuItem(AppAction.CREATE_SHORTCUT, R.string.create_unfreeze_shortcut),
-    ) else listOf(AppMenuItem(AppAction.CLONE, R.string.clone_to_work_profile))
+    ) + (if (choosesNetwork) listOf(AppMenuItem(AppAction.ALLOW_NETWORK, R.string.allow_network,
+        firewallPackages().let { blocked -> selection.none { it.packageName in blocked } })) else emptyList())
+    else listOf(AppMenuItem(AppAction.CLONE, R.string.clone_to_work_profile))
 
     fun performOnSelection(item: AppMenuItem) {
         val apps = selection.toList()
@@ -281,11 +286,36 @@ class AppListState(
             AppAction.FREEZE, AppAction.UNFREEZE -> freezeInBackground(service, apps, item.action == AppAction.FREEZE)
             AppAction.AUTO_FREEZE -> mark(apps, item.checked != true)
             AppAction.CLONE -> clone(apps)
+            AppAction.ALLOW_NETWORK -> setNetwork(apps, item.checked != true)
             // The shortcut launches the first app after unfreezing all the others,
             // which helps apps that depend on each other.
             else -> loadIconAndAddUnfreezeShortcut(apps[0], apps)
         }
         cancelSelection()
+    }
+
+    /** Whether an app that comes to Work can start without network access. */
+    val choosesNetwork: Boolean get() = Firewall.isSetUp(context)
+
+    private fun firewallPackages(): List<String> = try {
+        service?.firewallPackages.orEmpty()
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    private fun setNetwork(apps: List<ApplicationInfoWrapper>, allowed: Boolean) {
+        val service = service ?: return
+        val vpn = if (allowed) null else apps.firstOrNull { isAlwaysOnVpn(service, it.packageName) }
+        if (vpn != null) {
+            Toast.makeText(context, context.getString(R.string.firewall_refused_vpn, vpn.displayLabel), Toast.LENGTH_LONG).show()
+            return
+        }
+        // The rules take a few seconds.
+        Toast.makeText(context, R.string.firewall_changing, Toast.LENGTH_SHORT).show()
+        val names = apps.joinToString { it.displayLabel }
+        Firewall.inBackground(context, service, context.getString(if (allowed) R.string.firewall_allowed else R.string.firewall_blocked, names)) {
+            Firewall.change(it, service, apps.map { app -> app.packageName }, !allowed)
+        }
     }
 
     private fun freezeInBackground(service: IShelterService, apps: List<ApplicationInfoWrapper>, freeze: Boolean) {
@@ -370,6 +400,9 @@ class AppListState(
                 }
             } catch (ignored: RemoteException) {
             }
+            if (Firewall.supported && app.packageName != FRAMEWORK_PACKAGE) {
+                items += AppMenuItem(AppAction.ALLOW_NETWORK, R.string.allow_network, app.packageName !in firewallPackages())
+            }
             items += AppMenuItem(AppAction.CREATE_SHORTCUT, R.string.create_unfreeze_shortcut)
             if (app.packageName != FRAMEWORK_PACKAGE) items += AppMenuItem(AppAction.PERMISSIONS, R.string.app_permissions)
         } else if (isServiceAlive(connection.workService)) {
@@ -394,6 +427,7 @@ class AppListState(
         when (item.action) {
             AppAction.CLONE -> clone(listOf(app))
             AppAction.UNINSTALL -> installOrUninstall(app, false)
+            AppAction.ALLOW_NETWORK -> setNetwork(listOf(app), item.checked != true)
             AppAction.COPY -> copyWarning = app
             AppAction.UPDATE_COPY -> copy(app)
             AppAction.FREEZE, AppAction.UNFREEZE -> {
@@ -407,6 +441,7 @@ class AppListState(
                 val message = when {
                     // Silo doesn't freeze Work's always-on VPN app.
                     !done && freeze && isAlwaysOnVpn(service, packageName) -> R.string.freeze_refused_vpn
+                    !done && !freeze && isHeld(service, packageName) -> R.string.firewall_waiting
                     !done -> R.string.freeze_state_unknown
                     freeze -> R.string.freeze_success
                     else -> R.string.unfreeze_success
@@ -499,6 +534,12 @@ class AppListState(
         false
     }
 
+    private fun isHeld(service: IShelterService, packageName: String) = try {
+        packageName in service.firewallHeld
+    } catch (e: Exception) {
+        false
+    }
+
     private fun clone(apps: List<ApplicationInfoWrapper>) {
         // MIUI can't clone non-system apps.
         if (Utility.isMIUI && apps.any { !it.isSystem }) miuiCloneWarning = apps else cloneAnyway(apps)
@@ -507,8 +548,14 @@ class AppListState(
     /** Clones [apps], after the MIUI warning where there is one. */
     fun cloneAnyway(apps: List<ApplicationInfoWrapper>) {
         miuiCloneWarning = null
+        if (!work && choosesNetwork) cloneChoice = apps else startClone(apps, false)
+    }
+
+    /** Clones [apps]. With [blockNetwork], they stay frozen until the firewall blocks them. */
+    fun startClone(apps: List<ApplicationInfoWrapper>, blockNetwork: Boolean) {
+        cloneChoice = null
         if (apps.size == 1) {
-            installOrUninstall(apps[0], true)
+            installOrUninstall(apps[0], true, blockNetwork = blockNetwork)
             return
         }
         if (!isServiceAlive(connection.workService)) {
@@ -517,6 +564,7 @@ class AppListState(
         }
         CLONES.clear()
         CLONES.addAll(apps)
+        clonesBlocked = blockNetwork
         cloneNext()
     }
 
@@ -525,12 +573,14 @@ class AppListState(
     private fun cloneNext() {
         if (cloning || !active || !isServiceAlive(connection.workService)) return
         val app = CLONES.removeFirstOrNull() ?: return
-        cloning = installOrUninstall(app, true, inQueue = true)
+        cloning = installOrUninstall(app, true, inQueue = true, blockNetwork = clonesBlocked)
         if (!cloning) CLONES.clear()
     }
 
     /** Whether the request was sent. */
-    private fun installOrUninstall(app: ApplicationInfoWrapper, install: Boolean, inQueue: Boolean = false): Boolean {
+    private fun installOrUninstall(
+        app: ApplicationInfoWrapper, install: Boolean, inQueue: Boolean = false, blockNetwork: Boolean = false,
+    ): Boolean {
         val target = if (install) connection.service(!work) else service
         // A clone into Work or an uninstall from Work changes the work apps a backup lists.
         val workTarget = target.takeIf { install != work }
@@ -539,7 +589,7 @@ class AppListState(
             if (target == null || !isServiceAlive(target)) {
                 false
             } else {
-                if (install) target.installApp(app, callback) else target.uninstallApp(app, callback)
+                if (install) target.installApp(app, callback, blockNetwork) else target.uninstallApp(app, callback)
                 callback.watch(target.asBinder())
                 true
             }
@@ -551,7 +601,7 @@ class AppListState(
     }
 
     /** Makes a separate app from [app] in this profile, or updates [app] if it is such a copy. */
-    fun copy(app: ApplicationInfoWrapper) {
+    fun copy(app: ApplicationInfoWrapper, blockNetwork: Boolean = false) {
         copyWarning = null
         val original = AppCopier.originalOf(app.packageName)
         if (original != null && apps.none { it.packageName == original }) {
@@ -579,11 +629,12 @@ class AppListState(
                     }
                     Toast.makeText(application, message, Toast.LENGTH_LONG).show()
                     refreshActive()
+                    if (result == Activity.RESULT_OK) workTarget?.let { Firewall.afterInstall(application, it) }
                 }
             }
         }
         try {
-            service.copyApp(app, callback)
+            service.copyApp(app, callback, blockNetwork)
             callback.watch(service.asBinder())
         } catch (e: RemoteException) {
             Toast.makeText(context, R.string.profile_unavailable, Toast.LENGTH_LONG).show()
@@ -670,6 +721,7 @@ class AppListState(
         // Selected apps still to clone to Work, and whether one is being cloned; main thread only.
         private val CLONES = ArrayDeque<ApplicationInfoWrapper>()
         private var cloning = false
+        private var clonesBlocked = false
 
         /** Reload the lists on screen and drop any snapshot that is still loading. */
         fun refreshActive() {
@@ -693,6 +745,7 @@ class AppListState(
                                 if (install) R.string.clone_success else R.string.uninstall_success, app.displayLabel),
                                 Toast.LENGTH_SHORT).show()
                             refreshActive()
+                            if (install) workService?.let { Firewall.afterInstall(context, it) }
                         } else if (result == ShelterService.RESULT_ALWAYS_ON_VPN) {
                             Toast.makeText(context, context.getString(R.string.freeze_refused_vpn, app.displayLabel),
                                 Toast.LENGTH_LONG).show()

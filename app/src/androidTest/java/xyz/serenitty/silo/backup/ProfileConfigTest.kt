@@ -53,6 +53,13 @@ class ProfileConfigTest {
         var calendar: List<String>? = emptyList()
 
         var restartFreeze = listOf<String>()
+        var firewall = listOf<String>()
+
+        override fun getFirewallPackages(): MutableList<String> = firewall.toMutableList()
+        override fun setFirewallPackages(packages: MutableList<String>?): Boolean {
+            firewall = packages!!.toList()
+            return true
+        }
 
         override fun getRestartFreezePackages(): MutableList<String> = restartFreeze.toMutableList()
         override fun setRestartFreezePackages(packages: MutableList<String>?): Boolean {

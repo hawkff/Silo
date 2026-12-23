@@ -88,6 +88,7 @@ import xyz.serenitty.silo.backup.ImportPlan
 import xyz.serenitty.silo.backup.ImportResult
 import xyz.serenitty.silo.backup.ProfileConfig
 import xyz.serenitty.silo.backup.SETTING_LABELS
+import xyz.serenitty.silo.firewall.Firewall
 import xyz.serenitty.silo.backup.Sharing
 import xyz.serenitty.silo.backup.passwordStrength
 import xyz.serenitty.silo.backup.readAtMost
@@ -279,6 +280,8 @@ internal class BackupState(application: Application, private val workService: IS
             }
             // An unconfirmed clone may have happened too.
             if (cloned > 0 || unconfirmed != null) automatic.onSettingsChanged(workService)
+            // The backup can list some of them as blocked.
+            if (cloned > 0) Firewall.afterInstall(context, workService)
             val resources = context.resources
             val lines = mutableListOf(resources.getQuantityString(R.plurals.backup_cloned, apps.size, cloned, apps.size))
             unconfirmed?.let { lines += context.getString(R.string.backup_clone_unconfirmed, it.displayLabel) }
@@ -311,7 +314,7 @@ internal class BackupState(application: Application, private val workService: IS
             }
         }
         return try {
-            workService.installApp(app, reply)
+            workService.installApp(app, reply, false)
             reply.watch(workService.asBinder())
             withTimeoutOrNull(CLONE_TIMEOUT_MS) {
                 select {

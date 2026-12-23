@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.RemoteException
@@ -13,8 +14,10 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.os.BundleCompat
 import xyz.serenitty.silo.R
 import xyz.serenitty.silo.backup.AutomaticBackups
+import xyz.serenitty.silo.firewall.Firewall
 import xyz.serenitty.silo.ui.theme.applyAppearance
 import xyz.serenitty.silo.util.AuthenticationUtility
 import xyz.serenitty.silo.util.LocalStorageManager
@@ -45,7 +48,8 @@ class MainActivity : AppCompatActivity() {
         setupWizardCb(it.resultCode == RESULT_OK)
     }
     private val selectApk = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) connection?.installApk(uri)
+        if (uri == null) return@registerForActivityResult
+        if (Firewall.isSetUp(this)) shell.apkChoice = uri else connection?.installApk(uri)
     }
     private val settings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         // Settings lost the work service. Open it again once this activity has reconnected.
@@ -60,6 +64,7 @@ class MainActivity : AppCompatActivity() {
     // The setup wizard was started and its result has not arrived; a recreated activity waits for it.
     private var setupPending = false
     private var reopenSettings = false
+    private var turnOnFirewall = false
     val shell = MainShellState()
     lateinit var personalApps: AppListState
         private set
@@ -87,12 +92,65 @@ class MainActivity : AppCompatActivity() {
 
         storage = LocalStorageManager.getInstance()
         setupPending = savedInstanceState?.getBoolean(STATE_SETUP_PENDING) == true
+        shell.apkChoice = savedInstanceState?.let { BundleCompat.getParcelable(it, STATE_APK_CHOICE, Uri::class.java) }
+        // A recreated activity keeps the intent, but the user asked once.
+        turnOnFirewall = savedInstanceState == null && intent.getBooleanExtra(EXTRA_TURN_ON_FIREWALL, false)
         val connection = WorkConnectionState(this, savedInstanceState, retained, ::showLists, ::onAppServiceChanged)
         this.connection = connection
         personalApps = AppListState(this, connection, shell, work = false)
         workApps = AppListState(this, connection, shell, work = true)
         setMainShellContent(this)
         init()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (!intent.getBooleanExtra(EXTRA_TURN_ON_FIREWALL, false)) return
+        turnOnFirewall = true
+        checkFirewall()
+    }
+
+    // Turns the firewall on if the user tapped its notification, or offers it if a restart turned it off.
+    private fun checkFirewall() {
+        val work = shell.workService
+        if (!Firewall.supported || work == null) return
+        if (turnOnFirewall) {
+            turnOnFirewall = false
+            turnOnFirewall()
+            return
+        }
+        if (firewallOffered) return
+        val app = applicationContext
+        thread {
+            val off = try {
+                Firewall.isOff(work, app)
+            } catch (e: Exception) {
+                false
+            }
+            if (off) runOnUiThread {
+                if (firewallOffered || isDestroyed) return@runOnUiThread
+                firewallOffered = true
+                shell.firewallOff = true
+            }
+        }
+    }
+
+    fun turnOnFirewall() {
+        shell.firewallOff = false
+        firewallOffered = true
+        val work = shell.workService
+        if (work == null) {
+            Toast.makeText(this, R.string.profile_unavailable, Toast.LENGTH_LONG).show()
+            return
+        }
+        Toast.makeText(this, R.string.firewall_changing, Toast.LENGTH_SHORT).show()
+        Firewall.inBackground(this, work, null) { Firewall.turnOn(it, work) }
+    }
+
+    /** Sends the chosen APK to Work. */
+    fun installChosenApk(allowNetwork: Boolean) {
+        shell.apkChoice?.let { connection?.installApk(it, blockNetwork = !allowNetwork) }
+        shell.apkChoice = null
     }
 
     private fun init() {
@@ -152,6 +210,7 @@ class MainActivity : AppCompatActivity() {
             BackupState.restoreUnconfirmedRefreeze(it)
         }
         requestPermissionWatcherCheck()
+        checkFirewall()
         personalApps.onAppServiceChanged()
         workApps.onAppServiceChanged()
         if (reopenSettings && shell.workAvailable) {
@@ -193,6 +252,7 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_SETUP_PENDING, setupPending)
+        outState.putParcelable(STATE_APK_CHOICE, shell.apkChoice)
         connection?.onSaveInstanceState(outState)
     }
 
@@ -289,10 +349,14 @@ class MainActivity : AppCompatActivity() {
         false
     }
 
-    private companion object {
-        const val STATE_SETUP_PENDING = "setup_pending"
+    companion object {
+        const val EXTRA_TURN_ON_FIREWALL = "turn_on_firewall"
+        private const val STATE_SETUP_PENDING = "setup_pending"
+        private const val STATE_APK_CHOICE = "apk_choice"
+        // Once while Silo runs.
+        private var firewallOffered = false
         // An APK, or an archive of split APKs; most file managers have no type of their own for those.
-        val APK_TYPES = arrayOf("application/vnd.android.package-archive", "application/zip", "application/octet-stream",
+        private val APK_TYPES = arrayOf("application/vnd.android.package-archive", "application/zip", "application/octet-stream",
             "application/vnd.apkm", "application/xapk-package-archive")
     }
 }

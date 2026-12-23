@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Firewall for Work apps, on Android 13 and later. Keep an app off Wi-Fi and
+  mobile data without using the VPN slot. Set it up in More options > Firewall,
+  then turn off Allow network access in the app's actions. Silo installs a small
+  helper app for it, since Silo itself has no internet permission.
+- When you install an app in Work, choose whether it gets network access. Without
+  it, the app stays frozen until the firewall blocks it.
+- Android forgets the firewall when the phone restarts. Silo keeps blocked apps
+  frozen until you tap Turn on firewall in its notification.
+
 ## 0.0.5
 
 - **Important on Android 14 to 16:** a phone that lost power within about 10

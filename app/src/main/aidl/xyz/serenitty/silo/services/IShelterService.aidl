@@ -17,10 +17,12 @@ interface IShelterService {
     // The elapsed-realtime deadline lets the producer skip requests that expired in its queue.
     oneway void getApps(IGetAppsCallback callback, boolean showAll, boolean includeWorkPolicy, long deadline);
     oneway void loadIcon(in ApplicationInfoWrapper info, ILoadIconCallback callback);
-    void installApp(in ApplicationInfoWrapper app, IAppInstallCallback callback);
-    void installApk(in UriForwardProxy uri, IAppInstallCallback callback);
+    // With blockNetwork, or if the app is on the firewall's list already, Work freezes the installed app until the
+    // firewall blocks it (releaseFirewallApps).
+    void installApp(in ApplicationInfoWrapper app, IAppInstallCallback callback, boolean blockNetwork);
+    void installApk(in UriForwardProxy uri, IAppInstallCallback callback, boolean blockNetwork);
     // Makes a separate app from one in this profile, or makes such a copy again from the app's current version.
-    void copyApp(in ApplicationInfoWrapper app, IAppInstallCallback callback);
+    void copyApp(in ApplicationInfoWrapper app, IAppInstallCallback callback, boolean blockNetwork);
     void uninstallApp(in ApplicationInfoWrapper app, IAppInstallCallback callback);
     // Return Android's setApplicationHidden result, so callers report only confirmed changes.
     boolean freezeApp(in ApplicationInfoWrapper app);
@@ -117,6 +119,18 @@ interface IShelterService {
     List<String> getRestartFreezePackages();
     // Whether the list is saved.
     boolean setRestartFreezePackages(in List<String> packages);
+
+    // Work apps without network access. Personal sets the rules; Work keeps the list, and freezes these apps after a
+    // restart until releaseFirewallApps.
+    List<String> getFirewallPackages();
+    // Whether the list is saved. Leaves out parts of Android itself.
+    boolean setFirewallPackages(in List<String> packages);
+    // The UIDs of the listed apps that are installed.
+    int[] getFirewallUids();
+    // The listed apps that stay frozen until the firewall is on.
+    List<String> getFirewallHeld();
+    // The firewall blocks these UIDs now. False if an app that waited for it stays frozen.
+    boolean releaseFirewallApps(in int[] uids);
 
     // Per-app Work policy on Android 9+. getAppPermissions reports the current value when available.
     boolean setMeteredDataBlocked(String packageName, boolean blocked);

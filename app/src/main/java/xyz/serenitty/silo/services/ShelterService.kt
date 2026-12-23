@@ -18,6 +18,7 @@ import android.os.SystemClock
 import androidx.core.graphics.drawable.toBitmap
 import xyz.serenitty.silo.R
 import xyz.serenitty.silo.ShelterApplication
+import xyz.serenitty.silo.firewall.WorkFirewall
 import xyz.serenitty.silo.receivers.RefreezeNotificationReceiver
 import xyz.serenitty.silo.receivers.RestartFreezeReceiver
 import xyz.serenitty.silo.receivers.ShelterDeviceAdminReceiver
@@ -124,7 +125,7 @@ class ShelterService : Service() {
             }
         }
 
-        override fun installApp(app: ApplicationInfoWrapper, callback: IAppInstallCallback) {
+        override fun installApp(app: ApplicationInfoWrapper, callback: IAppInstallCallback, blockNetwork: Boolean) {
             if (!app.isSystem) {
                 // Installing a non-system app requires firing up PackageInstaller
                 // Delegate this operation to DummyActivity because
@@ -134,11 +135,13 @@ class ShelterService : Service() {
                 intent.putExtra("package", app.packageName)
                 intent.putExtra("apk", app.sourceDir)
                 intent.putExtra("split_apks", app.splitApks)
+                intent.putExtra(DummyActivity.EXTRA_BLOCK_NETWORK, blockNetwork)
                 startInDummyActivityOrCancel(intent, callback)
             } else if (isProfileOwner) {
                 // We can only enable system apps in our own profile
+                if (blockNetwork || app.packageName in WorkFirewall.packages(this@ShelterService)) WorkFirewall.hold(this@ShelterService, app.packageName)
                 policyManager.enableSystemApp(adminComponent, app.packageName)
-                // Also set the hidden state to false.
+                // Also set the hidden state to false, unless the app waits for the firewall.
                 Utility.unfreeze(this@ShelterService, listOf(app.packageName))
                 callback.callback(Activity.RESULT_OK)
             } else {
@@ -146,7 +149,7 @@ class ShelterService : Service() {
             }
         }
 
-        override fun installApk(uri: UriForwardProxy, callback: IAppInstallCallback) {
+        override fun installApk(uri: UriForwardProxy, callback: IAppInstallCallback, blockNetwork: Boolean) {
             // Directly install an APK through a given Fd
             // instead of installing an existing one
             val intent = Intent(DummyActivity.INSTALL_PACKAGE)
@@ -156,13 +159,14 @@ class ShelterService : Service() {
             val forward = FileProviderProxy.registerForward(this@ShelterService, uri, "apk")
             intent.putExtra("direct_install_apk", forward)
             intent.putExtra("apk_archive", uri.archive)
+            intent.putExtra(DummyActivity.EXTRA_BLOCK_NETWORK, blockNetwork)
             if (!startInDummyActivity(intent, callback)) {
                 FileProviderProxy.releaseForward(this@ShelterService, forward)
                 throw IllegalStateException("Could not start the installer")
             }
         }
 
-        override fun copyApp(app: ApplicationInfoWrapper, callback: IAppInstallCallback) {
+        override fun copyApp(app: ApplicationInfoWrapper, callback: IAppInstallCallback, blockNetwork: Boolean) {
             val original = AppCopier.originalOf(app.packageName)
             val name = if (original != null) app.packageName else AppCopier.nextName(packageManager, app.packageName)
             if (name == null) {
@@ -173,6 +177,7 @@ class ShelterService : Service() {
             intent.component = ComponentName(this@ShelterService, DummyActivity::class.java)
             intent.putExtra("package", name)
             intent.putExtra("copy_of", original ?: app.packageName)
+            intent.putExtra(DummyActivity.EXTRA_BLOCK_NETWORK, blockNetwork)
             startInDummyActivityOrCancel(intent, callback, RESULT_CANNOT_COPY)
         }
 
@@ -295,6 +300,16 @@ class ShelterService : Service() {
 
         override fun setRestartFreezePackages(packages: List<String>): Boolean =
             RestartFreezeReceiver.setPackages(workProfile(), packages)
+
+        override fun getFirewallPackages(): List<String> = WorkFirewall.packages(workProfile()).sorted()
+
+        override fun setFirewallPackages(packages: List<String>): Boolean = WorkFirewall.setPackages(workProfile(), packages)
+
+        override fun getFirewallUids(): IntArray = WorkFirewall.uids(workProfile())
+
+        override fun getFirewallHeld(): List<String> = WorkFirewall.held(workProfile()).toList()
+
+        override fun releaseFirewallApps(uids: IntArray): Boolean = WorkFirewall.release(workProfile(), uids)
 
         override fun getAppPermissions(packageName: String): Bundle? =
             WorkSecurity.appPermissions(workProfile(), packageName)

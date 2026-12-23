@@ -204,7 +204,7 @@ class WorkConnectionStateTest {
             }
 
             // The work process may have started the installer before it died.
-            override fun installApk(uri: UriForwardProxy?, callback: IAppInstallCallback?) {
+            override fun installApk(uri: UriForwardProxy?, callback: IAppInstallCallback?, blockNetwork: Boolean) {
                 calls.incrementAndGet()
                 sent.set(uri)
                 throw DeadObjectException()

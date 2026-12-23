@@ -17,6 +17,7 @@ import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
 import xyz.serenitty.silo.BuildConfig
 import xyz.serenitty.silo.R
+import xyz.serenitty.silo.firewall.Firewall
 import xyz.serenitty.silo.services.IShelterService
 import xyz.serenitty.silo.ui.AppListState
 import xyz.serenitty.silo.util.LocalStorageManager
@@ -47,6 +48,7 @@ internal val SETTING_LABELS = mapOf(
     WorkSetting.VPN_LOCKDOWN to R.string.always_on_vpn_lockdown,
     WorkSetting.CALENDAR to R.string.work_calendar,
     WorkSetting.RESTART_FREEZE to R.string.restart_freeze,
+    WorkSetting.FIREWALL to R.string.firewall_blocked_apps,
 )
 
 /** A setting the import changes; [from] is null when the current value cannot be confirmed. */
@@ -87,7 +89,7 @@ private fun SettingChange.widening(): Sharing? = when (key) {
         .takeUnless { from?.let(WorkSetting::packages).orEmpty().containsAll(WorkSetting.packages(to)) }
     // The app gets all of Work's traffic, so even a first one needs the user's choice.
     WorkSetting.VPN -> Sharing.VPN
-    WorkSetting.RESTART_FREEZE -> Sharing.PROTECTION
+    WorkSetting.RESTART_FREEZE, WorkSetting.FIREWALL -> Sharing.PROTECTION
         .takeUnless { from != null && WorkSetting.packages(to).containsAll(WorkSetting.packages(from)) }
     in WorkSetting.KEYS -> Sharing.PROTECTION.takeUnless { to.boolean }
     else -> null
@@ -286,6 +288,8 @@ class ProfileConfig(private val context: Context, private val workService: IShel
         WorkSetting.PERMISSION_WATCHER -> workService.setPermissionWatcherEnabled(value.boolean)
         WorkSetting.CALENDAR -> workService.setCrossProfileCalendarPackages(WorkSetting.packages(value))
         WorkSetting.RESTART_FREEZE -> workService.setRestartFreezePackages(WorkSetting.packages(value))
+        // Silo offers to turn the firewall on for them when it next opens. Without one, they could never be unfrozen.
+        WorkSetting.FIREWALL -> Firewall.supported && workService.setFirewallPackages(WorkSetting.packages(value))
         WorkSetting.PERMISSION_AUTO_DENY -> workService.setPermissionPolicy(
             if (value.boolean) DevicePolicyManager.PERMISSION_POLICY_AUTO_DENY else DevicePolicyManager.PERMISSION_POLICY_PROMPT)
         in WorkSetting.LINKS -> settings.changeLinks(workService, WorkSetting.LINKS.getValue(key), value.boolean)
@@ -310,6 +314,8 @@ class ProfileConfig(private val context: Context, private val workService: IShel
         }
         put(WorkSetting.RESTART_FREEZE,
             JsonPrimitive(workService.restartFreezePackages.filter(BackupPayload::isPackageName).joinToString(",")))
+        put(WorkSetting.FIREWALL,
+            JsonPrimitive(workService.firewallPackages.filter(BackupPayload::isPackageName).joinToString(",")))
         // Null lets every app read it, which Silo never sets.
         workService.crossProfileCalendarPackages?.let { put(WorkSetting.CALENDAR, JsonPrimitive(it.sorted().joinToString(","))) }
     }

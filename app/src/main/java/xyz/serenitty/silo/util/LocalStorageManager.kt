@@ -28,6 +28,10 @@ class LocalStorageManager private constructor(context: Context) {
 
     fun getString(pref: String): String? = prefs.getString(pref, null)
 
+    fun setString(pref: String, value: String) {
+        prefs.edit().putString(pref, value).apply()
+    }
+
     // Records a signed message's nonce on disk. False if it was used before, is not newer than an
     // evicted one, or could not be saved. Drops entries older than [windowMillis]; entries dated after
     // [now] (a clock set back) stay. The newest evicted timestamp is saved in the same commit, so a
@@ -169,6 +173,10 @@ class LocalStorageManager private constructor(context: Context) {
         const val PREF_POLICY_INSTALL_TIME = "policy_install_time"
         // Saved in the work profile: 0 while off, otherwise a random value for each opt-in.
         const val PREF_PERMISSION_WATCHER_GENERATION = "permission_watcher_generation"
+
+        // Whether Android trusts the firewall's helper, and what it blocks; see Firewall.
+        const val PREF_FIREWALL_PAIRED = "firewall_paired"
+        const val PREF_FIREWALL_APPLIED = "firewall_applied"
 
         private const val NONCE_EVICTION_CUTOFF = "eviction_cutoff"
         private const val PREF_SENT_REVISION_PREFIX = "sync_revision_sent_"
