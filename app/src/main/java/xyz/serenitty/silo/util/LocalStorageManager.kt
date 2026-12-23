@@ -174,9 +174,9 @@ class LocalStorageManager private constructor(context: Context) {
         // Saved in the work profile: 0 while off, otherwise a random value for each opt-in.
         const val PREF_PERMISSION_WATCHER_GENERATION = "permission_watcher_generation"
 
-        // Whether Android trusts the firewall's helper, and what it blocks; see Firewall.
+        // Whether Android trusts the firewall's helper, and the rules it set; see Firewall.
         const val PREF_FIREWALL_PAIRED = "firewall_paired"
-        const val PREF_FIREWALL_APPLIED = "firewall_applied"
+        const val PREF_FIREWALL_RULES = "firewall_rules"
 
         private const val NONCE_EVICTION_CUTOFF = "eviction_cutoff"
         private const val PREF_SENT_REVISION_PREFIX = "sync_revision_sent_"

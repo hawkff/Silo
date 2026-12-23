@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.os.UserManager
 import android.provider.Settings
 import xyz.serenitty.silo.backup.BackupPayload
+import xyz.serenitty.silo.firewall.WorkFirewall
 import xyz.serenitty.silo.receivers.ShelterDeviceAdminReceiver
 import xyz.serenitty.silo.services.IShelterService
 
@@ -126,6 +127,8 @@ object WorkSecurity {
 
     fun setAlwaysOnVpn(context: Context, packageName: String?, lockdown: Boolean): Boolean {
         if (packageName != null && vpnApps(context).none { it.packageName == packageName }) return false
+        // Without network access, it would take Work offline.
+        if (packageName != null && packageName in WorkFirewall.packages(context)) return false
         val blocked = lockdown && packageName != null
         synchronized(packagePolicyLock) {
             val replaced = replaceAlwaysOnVpn(alwaysOnVpnPackage(context),

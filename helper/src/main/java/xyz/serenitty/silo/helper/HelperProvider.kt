@@ -20,6 +20,7 @@ import java.security.PrivateKey
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.security.spec.PKCS8EncodedKeySpec
+import java.util.UUID
 import java.util.stream.IntStream
 import javax.crypto.AEADBadTagException
 
@@ -76,24 +77,37 @@ class HelperProvider : ContentProvider() {
                 }
             }
         }
-        var turnedOn = false
+        // Also if Android ended the helper last time before it could turn debugging off again.
+        val marker = File(context.noBackupFilesDir, "debugging_on")
+        var turnedOn = marker.exists()
         try {
             val connection = if (context.checkSelfPermission(WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) connect(10_000)
             else try {
                 // Some phones tell apps that debugging is off when it's on, so this tries instead of asking.
                 connect(0)
             } catch (_: DebuggingOffException) {
-                turnedOn = Settings.Global.putInt(context.contentResolver, ADB_WIFI, 1)
+                marker.createNewFile()
+                turnedOn = true
+                Settings.Global.putInt(context.contentResolver, ADB_WIFI, 1)
                 connect(10_000)
             }
-            val output = connection.use {
-                it.shell("pm grant ${context.packageName} $WRITE_SECURE_SETTINGS; CLASSPATH=${context.packageCodePath} app_process " +
-                    "/system/bin ${FirewallCommand::class.java.name} block=${block.joinToString(",")} allow=${allow.joinToString(",")} 2>&1", 20_000)
+            // Another app could listen on such a port and claim success. It can't write this setting, so its answer counts
+            // for nothing.
+            val token = UUID.randomUUID().toString()
+            connection.use {
+                it.shell("pm grant ${context.packageName} $WRITE_SECURE_SETTINGS; " +
+                    "R=\$(CLASSPATH=${context.packageCodePath} app_process /system/bin ${FirewallCommand::class.java.name} " +
+                    "block=${block.joinToString(",")} allow=${allow.joinToString(",")} 2>&1 | tail -n 1); " +
+                    "settings put global $ANSWER \"$token \$R\"", 20_000)
             }
-            val blocked = output.lines().firstOrNull { it.startsWith(FirewallCommand.BLOCKED) } ?: throw IOException(output.trim().takeLast(500))
+            val answer = Settings.Global.getString(context.contentResolver, ANSWER).orEmpty()
+            Settings.Global.putString(context.contentResolver, ANSWER, null)
+            if (!answer.startsWith("$token ")) throw IOException("The shell user didn't answer")
+            val blocked = answer.substringAfter(' ')
+            if (!blocked.startsWith(FirewallCommand.BLOCKED)) throw IOException(blocked.takeLast(500))
             return blocked.substringAfter('=').split(',').mapNotNull { it.trim().toIntOrNull() }.toIntArray()
         } finally {
-            if (turnedOn) Settings.Global.putInt(context.contentResolver, ADB_WIFI, 0)
+            if (turnedOn && Settings.Global.putInt(context.contentResolver, ADB_WIFI, 0)) marker.delete()
         }
     }
 
@@ -106,6 +120,7 @@ class HelperProvider : ContentProvider() {
         val end = SystemClock.elapsedRealtime() + timeoutMillis
         while (true) {
             var last: Exception? = null
+            var refused: NotPairedException? = null
             // Linux's default range for ports that a program doesn't choose.
             for (port in IntStream.rangeClosed(32768, 60999).parallel().filter(::isTaken).toArray()) {
                 try {
@@ -113,12 +128,13 @@ class HelperProvider : ContentProvider() {
                 } catch (e: WrongCodeException) {
                     throw e
                 } catch (e: NotPairedException) {
-                    // Android 17's debugging service can crash if it has to refuse a key again and again.
-                    throw e
+                    refused = e
                 } catch (e: Exception) {
                     last = e
                 }
             }
+            // No second round: Android 17's debugging service can crash if it has to refuse a key again and again.
+            refused?.let { throw it }
             if (SystemClock.elapsedRealtime() >= end) throw DebuggingOffException(last)
             Thread.sleep(300)
         }
@@ -172,5 +188,6 @@ class HelperProvider : ContentProvider() {
         const val DEBUGGING_OFF = "debugging_off"
         const val LOOPBACK = "127.0.0.1"
         const val ADB_WIFI = "adb_wifi_enabled"
+        const val ANSWER = "silo_firewall_answer"
     }
 }

@@ -57,7 +57,7 @@ fun FirewallScreen(workService: IShelterService?, onTurnOn: () -> Unit, onBack: 
         onPauseOrDispose { }
     }
     val installed = remember(generation) { Firewall.isHelperInstalled(activity) }
-    val setUp = remember(generation) { Firewall.isSetUp(activity) }
+    val setUp = remember(generation, Firewall.changes) { Firewall.isSetUp(activity) }
     var blocked by remember { mutableStateOf<Int?>(null) }
     var off by remember { mutableStateOf(false) }
     LaunchedEffect(generation, Firewall.changes, workService) {
@@ -82,6 +82,7 @@ fun FirewallScreen(workService: IShelterService?, onTurnOn: () -> Unit, onBack: 
             contentPadding = padding,
         ) {
             item { Note(stringResource(R.string.firewall_about)) }
+            item { Note(stringResource(R.string.firewall_limits)) }
             if (!Firewall.supported) {
                 item { Note(stringResource(R.string.firewall_unsupported)) }
                 return@LazyColumn

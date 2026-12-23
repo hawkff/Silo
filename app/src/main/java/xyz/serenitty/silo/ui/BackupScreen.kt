@@ -280,8 +280,6 @@ internal class BackupState(application: Application, private val workService: IS
             }
             // An unconfirmed clone may have happened too.
             if (cloned > 0 || unconfirmed != null) automatic.onSettingsChanged(workService)
-            // The backup can list some of them as blocked.
-            if (cloned > 0) Firewall.afterInstall(context, workService)
             val resources = context.resources
             val lines = mutableListOf(resources.getQuantityString(R.plurals.backup_cloned, apps.size, cloned, apps.size))
             unconfirmed?.let { lines += context.getString(R.string.backup_clone_unconfirmed, it.displayLabel) }
@@ -310,6 +308,8 @@ internal class BackupState(application: Application, private val workService: IS
         val answer = CompletableDeferred<Int>()
         val reply = object : InstallReply() {
             override fun onResult(result: Int) {
+                // The backup can list the app as blocked. Also after the user stopped waiting.
+                if (result == Activity.RESULT_OK) Firewall.afterInstall(context, workService)
                 answer.complete(result)
             }
         }

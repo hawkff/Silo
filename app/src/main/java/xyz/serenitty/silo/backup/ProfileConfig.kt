@@ -288,8 +288,7 @@ class ProfileConfig(private val context: Context, private val workService: IShel
         WorkSetting.PERMISSION_WATCHER -> workService.setPermissionWatcherEnabled(value.boolean)
         WorkSetting.CALENDAR -> workService.setCrossProfileCalendarPackages(WorkSetting.packages(value))
         WorkSetting.RESTART_FREEZE -> workService.setRestartFreezePackages(WorkSetting.packages(value))
-        // Silo offers to turn the firewall on for them when it next opens. Without one, they could never be unfrozen.
-        WorkSetting.FIREWALL -> Firewall.supported && workService.setFirewallPackages(WorkSetting.packages(value))
+        WorkSetting.FIREWALL -> Firewall.restore(context, workService, WorkSetting.packages(value))
         WorkSetting.PERMISSION_AUTO_DENY -> workService.setPermissionPolicy(
             if (value.boolean) DevicePolicyManager.PERMISSION_POLICY_AUTO_DENY else DevicePolicyManager.PERMISSION_POLICY_PROMPT)
         in WorkSetting.LINKS -> settings.changeLinks(workService, WorkSetting.LINKS.getValue(key), value.boolean)

@@ -2,14 +2,17 @@ package xyz.serenitty.silo.firewall
 
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Process
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import xyz.serenitty.silo.R
 import xyz.serenitty.silo.receivers.RestartFreezeReceiver
 import xyz.serenitty.silo.ui.DummyActivity
@@ -25,6 +28,8 @@ object WorkFirewall {
     // Apps that nothing may unfreeze before the firewall is on, and the ones among them that Silo froze for it.
     private const val KEY_HELD = "held"
     private const val KEY_FROZEN = "frozen"
+    // The UIDs that the firewall blocks.
+    private const val KEY_BLOCKED = "blocked_uids"
     private const val NOTIFICATION_ID = 0x5e571
     private const val PER_USER_RANGE = 100_000
 
@@ -46,31 +51,33 @@ object WorkFirewall {
         null
     }
 
-    /** The UIDs to block. */
-    fun uids(context: Context): IntArray = packages(context).mapNotNull { uid(context, it) }.distinct().toIntArray()
+    /** The UIDs of [packageNames] that are installed. */
+    fun uids(context: Context, packageNames: Collection<String>): IntArray =
+        packageNames.mapNotNull { uid(context, it) }.distinct().toIntArray()
 
-    /**
-     * Saved on disk before it returns true. Leaves out parts of Android itself, which share a UID with the system. An
-     * app that leaves the list is free again.
-     */
+    /** Whether [packageName] shares its UID with the system, which has to stay online. Also for one not enabled in Work yet. */
+    fun isPartOfAndroid(context: Context, packageName: String): Boolean = try {
+        context.packageManager.getApplicationInfo(packageName, PackageManager.MATCH_UNINSTALLED_PACKAGES).uid % PER_USER_RANGE <
+            Process.FIRST_APPLICATION_UID
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    }
+
+    /** Saved on disk before it returns true. Leaves out parts of Android. An app that leaves the list is free again. */
     @Synchronized
     fun setPackages(context: Context, packages: Collection<String>): Boolean {
-        val allowed = packages.filterTo(HashSet()) { name ->
-            uid(context, name).let { it == null || it % PER_USER_RANGE >= Process.FIRST_APPLICATION_UID }
-        }
+        val allowed = packages.filterNotTo(HashSet()) { isPartOfAndroid(context, it) }
         noRestartSince(context)
-        val freed = read(context, KEY_FROZEN) - allowed
         val saved = prefs(context).edit().putStringSet(KEY_PACKAGES, allowed)
-            .putStringSet(KEY_HELD, held(context) intersect allowed)
-            .putStringSet(KEY_FROZEN, read(context, KEY_FROZEN) intersect allowed).commit()
-        if (saved && freed.isNotEmpty()) Utility.unfreeze(context, freed)
-        if (held(context).isEmpty()) cancelNotification(context)
+            .putStringSet(KEY_HELD, held(context) intersect allowed).commit()
+        if (saved) unfreezeReady(context)
         return saved
     }
 
     /** Freezes a newly installed app until the firewall blocks it. */
     @Synchronized
     fun hold(context: Context, packageName: String) {
+        if (isPartOfAndroid(context, packageName)) return
         noRestartSince(context)
         // On the list first, so the app is held even if Silo ends here.
         prefs(context).edit().putStringSet(KEY_PACKAGES, packages(context) + packageName)
@@ -80,12 +87,30 @@ object WorkFirewall {
         }
     }
 
+    /**
+     * Holds a listed app that another installer, such as an app store in Work, installs again: it has a new UID. Works
+     * only while Work's Silo runs, since Android starts no app for this broadcast.
+     */
+    fun watchInstalls(context: Context) {
+        if (!Utility.isWorkProfileOwner(context)) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val name = intent.data?.schemeSpecificPart ?: return
+                if (name !in packages(context)) return
+                val uid = uid(context, name) ?: return
+                if (uid.toString() !in read(context, KEY_BLOCKED)) hold(context, name)
+            }
+        }
+        ContextCompat.registerReceiver(context, receiver,
+            IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") }, ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
     /** After a restart, before the first unlock. */
     @Synchronized
     fun holdAll(context: Context) {
         val packages = packages(context)
         if (packages.isEmpty()) return
-        prefs(context).edit().putStringSet(KEY_HELD, packages).commit()
+        prefs(context).edit().putStringSet(KEY_HELD, packages).remove(KEY_BLOCKED).commit()
         val frozen = packages.filterTo(HashSet()) { freeze(context, it) }
         // Apps that an earlier restart froze and nobody released are still Silo's to unfreeze.
         prefs(context).edit().putStringSet(KEY_FROZEN, (read(context, KEY_FROZEN) intersect packages) + frozen).commit()
@@ -104,16 +129,23 @@ object WorkFirewall {
                 .build())
     }
 
-    /** The firewall blocks [uids] now. Unfreezes the apps that waited for it; false if Android refused one. */
+    /** The firewall blocks exactly [uids] now. Unfreezes the apps that waited for it; false if Android refused one. */
     @Synchronized
     fun release(context: Context, uids: IntArray): Boolean {
-        val ready = held(context).filterTo(HashSet()) { uid(context, it).let { uid -> uid == null || uid in uids } }
-        val frozen = read(context, KEY_FROZEN) intersect ready
-        val saved = prefs(context).edit().putStringSet(KEY_HELD, held(context) - ready)
-            .putStringSet(KEY_FROZEN, read(context, KEY_FROZEN) - ready).commit()
-        if (held(context).isEmpty()) cancelNotification(context)
-        val installed = frozen.filter { uid(context, it) != null }
-        return saved && (installed.isEmpty() || Utility.unfreeze(context, installed).isEmpty())
+        val waiting = held(context).filterTo(HashSet()) { uid(context, it).let { uid -> uid != null && uid !in uids } }
+        return prefs(context).edit().putStringSet(KEY_HELD, waiting)
+            .putStringSet(KEY_BLOCKED, uids.mapTo(HashSet()) { it.toString() }).commit() && unfreezeReady(context)
+    }
+
+    // Keeps the ones that Android refuses, for the next time.
+    private fun unfreezeReady(context: Context): Boolean {
+        val held = held(context)
+        if (held.isEmpty()) context.getSystemService(NotificationManager::class.java)!!.cancel(NOTIFICATION_ID)
+        val frozen = read(context, KEY_FROZEN)
+        val ready = (frozen - held).filter { uid(context, it) != null }
+        val refused = if (ready.isEmpty()) emptyList() else Utility.unfreeze(context, ready)
+        prefs(context).edit().putStringSet(KEY_FROZEN, (frozen intersect held) + refused).commit()
+        return refused.isEmpty()
     }
 
     // Turning Work off and on looks like a restart to the receiver unless it knows this one.
@@ -127,7 +159,4 @@ object WorkFirewall {
         Log.w("WorkFirewall", "Could not freeze an app for the firewall", e)
         false
     }
-
-    private fun cancelNotification(context: Context) =
-        context.getSystemService(NotificationManager::class.java)!!.cancel(NOTIFICATION_ID)
 }

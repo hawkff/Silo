@@ -749,6 +749,8 @@ class AppListState(
                         } else if (result == ShelterService.RESULT_ALWAYS_ON_VPN) {
                             Toast.makeText(context, context.getString(R.string.freeze_refused_vpn, app.displayLabel),
                                 Toast.LENGTH_LONG).show()
+                        } else if (result == ShelterService.RESULT_NETWORK_PROTECTED) {
+                            Toast.makeText(context, R.string.firewall_protected, Toast.LENGTH_LONG).show()
                         } else if (result == ShelterService.RESULT_CANNOT_INSTALL_SYSTEM_APP) {
                             Toast.makeText(context, if (install) R.string.clone_fail_system_app
                                 else R.string.uninstall_fail_system_app, Toast.LENGTH_SHORT).show()

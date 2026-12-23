@@ -51,6 +51,11 @@ object Firewall {
         PROTECTED(R.string.firewall_protected),
         WORK_UNAVAILABLE(R.string.profile_unavailable),
         FAILED(R.string.firewall_failed),
+
+        /** The rules are set, but Android refused to unfreeze an app that waited for them. */
+        STILL_FROZEN(R.string.firewall_still_frozen);
+
+        val on: Boolean get() = this == DONE || this == STILL_FROZEN
     }
 
     /** Not just any app with its name, since the helper gets the pairing code. */
@@ -75,39 +80,60 @@ object Firewall {
 
     /** Whether a listed app isn't blocked now, or waits for that. Not on the main thread. */
     fun isOff(work: IShelterService, context: Context): Boolean {
-        val applied = applied(context).orEmpty()
-        return work.firewallHeld.isNotEmpty() || work.firewallUids.any { it !in applied }
+        val set = savedRules(context)?.set.orEmpty()
+        return work.firewallHeld.isNotEmpty() || work.getFirewallUids(work.firewallPackages).any { it !in set }
     }
 
     /** Takes the network from [packageNames] or gives it back. Changes nothing if that fails. Not on the main thread. */
     fun change(context: Context, work: IShelterService, packageNames: Collection<String>, block: Boolean): Result = synchronized(lock) {
         try {
-            val before = work.firewallPackages
-            val uids = work.firewallUids
-            val after = if (block) (before + packageNames).distinct() else before - packageNames.toSet()
-            if (!work.setFirewallPackages(after)) return Result.FAILED
-            if (!work.firewallPackages.containsAll(after)) {
-                work.setFirewallPackages(before)
-                return Result.PROTECTED
+            if (block) {
+                val added = packageNames - work.firewallPackages.toSet()
+                // Listed first, so a restart in between freezes them. Work can list other apps meanwhile.
+                if (!work.setFirewallPackages(work.firewallPackages + added)) return Result.FAILED
+                val result = if (work.firewallPackages.containsAll(packageNames)) turnOn(context, work) else Result.PROTECTED
+                if (!result.on) work.setFirewallPackages(work.firewallPackages - added.toSet())
+                return result
             }
-            val freed = uids.toSet() - work.firewallUids.toSet()
-            // No rule was set since the restart, so there is none to remove.
-            if (!block && applied(context) == null) return Result.DONE
-            apply(context, work, freed).also { if (it != Result.DONE) work.setFirewallPackages(before) }
+            val names = packageNames.toSet()
+            val wanted = work.getFirewallUids(work.firewallPackages - names).toSet()
+            val freed = work.getFirewallUids(packageNames.toList()).toSet() - wanted
+            val rules = savedRules(context)
+            // Without a rule to remove, this needs no Wi-Fi.
+            val result = if (rules == null || freed.none { it in rules.set || it in rules.unsure }) Result.DONE
+                else apply(context, work, wanted, freed)
+            // Last, since it unfreezes the ones that waited.
+            if (result.on && !work.setFirewallPackages(work.firewallPackages - names)) return Result.FAILED
+            result
         } catch (e: Exception) {
             Log.w("Firewall", "Work did not answer", e)
             Result.WORK_UNAVAILABLE
         }
     }
 
-    /** Sets the rules for every listed app again and unfreezes the ones that waited. Not on the main thread. */
+    /** Sets the rules for every listed app and unfreezes the ones that waited. Not on the main thread. */
     fun turnOn(context: Context, work: IShelterService): Result = synchronized(lock) {
         try {
-            apply(context, work, emptySet())
+            apply(context, work, work.getFirewallUids(work.firewallPackages).toSet(), emptySet())
         } catch (e: Exception) {
             Log.w("Firewall", "Work did not answer", e)
             Result.WORK_UNAVAILABLE
         }
+    }
+
+    /**
+     * Replaces the list with a backup's. False if a rule isn't set yet; added apps stay listed then, and Silo offers to
+     * turn the firewall on.
+     */
+    fun restore(context: Context, work: IShelterService, packageNames: List<String>): Boolean = synchronized(lock) {
+        if (!supported) return false
+        val current = work.firewallPackages
+        val added = packageNames - current.toSet()
+        val removed = current - packageNames.toSet()
+        if (!work.setFirewallPackages(current + added)) return false
+        val blocked = added.isEmpty() || turnOn(context, work).on
+        val allowed = removed.isEmpty() || change(context, work, removed, block = false).on
+        blocked && allowed && work.firewallPackages.containsAll(packageNames)
     }
 
     /** [turnOn] or [change] in the background. Reports the result, with [done] as the message if it worked. */
@@ -117,7 +143,7 @@ object Firewall {
             val result = action(app)
             ContextCompat.getMainExecutor(app).execute {
                 changes++
-                if (result == Result.DONE) AutomaticBackups.get(app).onSettingsChanged(work)
+                if (result.on) AutomaticBackups.get(app).onSettingsChanged(work)
                 Toast.makeText(app, done.takeIf { result == Result.DONE } ?: app.getString(result.message), Toast.LENGTH_LONG).show()
                 AppListState.refreshActive()
             }
@@ -133,7 +159,7 @@ object Firewall {
             } catch (e: Exception) {
                 false
             }
-            if (off) inBackground(app, work, app.getString(R.string.firewall_installed_blocked)) { turnOn(it, work) }
+            if (off) inBackground(app, work, null) { turnOn(it, work) }
         }
     }
 
@@ -143,25 +169,27 @@ object Firewall {
         val result = call(context, "pair", code, Bundle.EMPTY).first
         if (result != Result.DONE) return result
         LocalStorageManager.getInstance().setBoolean(LocalStorageManager.PREF_FIREWALL_PAIRED, true)
-        call(context, "apply", null, rules(applied(context).orEmpty(), emptySet())).first
+        call(context, "apply", null, rules(savedRules(context)?.set.orEmpty(), emptySet())).first
     }
 
-    private fun apply(context: Context, work: IShelterService, freed: Set<Int>): Result {
-        if (!isSetUp(context)) return Result.NOT_SET_UP
-        val wanted = work.firewallUids.toSet()
-        val old = applied(context)
-        if (old == wanted && freed.isEmpty()) {
-            work.releaseFirewallApps(wanted.toIntArray())
-            return Result.DONE
+    private fun apply(context: Context, work: IShelterService, wanted: Set<Int>, freed: Set<Int>): Result {
+        val saved = savedRules(context)
+        val old = saved ?: Rules(emptySet(), emptySet())
+        if (old.set != wanted || old.unsure.isNotEmpty()) {
+            if (!isSetUp(context)) return Result.NOT_SET_UP
+            val touched = old.set + old.unsure + freed + wanted
+            // Until the helper has answered, only the rules that stay are certain.
+            save(context, Rules(old.set intersect wanted, touched))
+            val (result, blocked) = call(context, "apply", null, rules(wanted, touched - wanted))
+            when {
+                // It didn't get as far as the rules.
+                result == Result.DEBUGGING_OFF || result == Result.NOT_SET_UP -> save(context, saved)
+                result == Result.DONE && blocked.containsAll(wanted) -> save(context, Rules(wanted, emptySet()))
+            }
+            if (result != Result.DONE) return result
+            if (!blocked.containsAll(wanted)) return Result.FAILED
         }
-        // From here on, a rule may be set even if Silo ends before it hears so.
-        if (old == null) saveApplied(context, emptySet())
-        val (result, blocked) = call(context, "apply", null, rules(wanted, old.orEmpty() + freed - wanted))
-        if (result != Result.DONE) return result
-        if (!blocked.containsAll(wanted)) return Result.FAILED
-        saveApplied(context, wanted)
-        work.releaseFirewallApps(wanted.toIntArray())
-        return Result.DONE
+        return if (work.releaseFirewallApps(wanted.toIntArray())) Result.DONE else Result.STILL_FROZEN
     }
 
     private fun rules(block: Set<Int>, allow: Set<Int>) = Bundle().apply {
@@ -193,16 +221,23 @@ object Firewall {
         return result to reply.getIntArray("block")?.toSet().orEmpty()
     }
 
-    // The UIDs that the firewall blocks, or null if Silo set no rule since Android started: "boot count:uid,uid".
-    private fun applied(context: Context): Set<Int>? =
-        parseApplied(LocalStorageManager.getInstance().getString(LocalStorageManager.PREF_FIREWALL_APPLIED), bootCount(context))
+    /** The UIDs that the firewall blocks, and the ones for which a failed change can have set or removed a rule. */
+    internal data class Rules(val set: Set<Int>, val unsure: Set<Int>) {
+        fun save(boot: Int) = "$boot:${set.joinToString(",")}:${unsure.joinToString(",")}"
 
-    internal fun parseApplied(saved: String?, boot: Int): Set<Int>? = saved?.split(':')
-        ?.takeIf { it.size == 2 && it[0] == boot.toString() }
-        ?.let { (_, uids) -> uids.split(',').mapNotNullTo(HashSet()) { it.toIntOrNull() } }
+        companion object {
+            /** Null if Silo set no rule since Android started. */
+            fun parse(saved: String?, boot: Int): Rules? = saved?.split(':')?.takeIf { it.size == 3 && it[0] == boot.toString() }
+                ?.drop(1)?.map { uids -> uids.split(',').mapNotNullTo(HashSet()) { it.toIntOrNull() } }
+                ?.let { (set, unsure) -> Rules(set, unsure) }
+        }
+    }
 
-    private fun saveApplied(context: Context, uids: Set<Int>) =
-        LocalStorageManager.getInstance().setString(LocalStorageManager.PREF_FIREWALL_APPLIED, "${bootCount(context)}:${uids.joinToString(",")}")
+    private fun savedRules(context: Context): Rules? =
+        Rules.parse(LocalStorageManager.getInstance().getString(LocalStorageManager.PREF_FIREWALL_RULES), bootCount(context))
+
+    private fun save(context: Context, rules: Rules?) =
+        LocalStorageManager.getInstance().setString(LocalStorageManager.PREF_FIREWALL_RULES, rules?.save(bootCount(context)).orEmpty())
 
     private fun bootCount(context: Context) = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
 }

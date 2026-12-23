@@ -67,7 +67,7 @@ open class FakeShelterService : IShelterService.Stub() {
     override fun setRestartFreezePackages(packages: MutableList<String>?): Boolean = unused()
     override fun getFirewallPackages(): MutableList<String> = unused()
     override fun setFirewallPackages(packages: MutableList<String>?): Boolean = unused()
-    override fun getFirewallUids(): IntArray = unused()
+    override fun getFirewallUids(packages: MutableList<String>?): IntArray = unused()
     override fun getFirewallHeld(): MutableList<String> = unused()
     override fun releaseFirewallApps(uids: IntArray?): Boolean = unused()
     override fun setMeteredDataBlocked(packageName: String?, blocked: Boolean): Boolean = unused()

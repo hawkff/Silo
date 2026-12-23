@@ -65,6 +65,7 @@ class MainActivity : AppCompatActivity() {
     private var setupPending = false
     private var reopenSettings = false
     private var turnOnFirewall = false
+    private var firewallOffered = false
     val shell = MainShellState()
     lateinit var personalApps: AppListState
         private set
@@ -93,8 +94,10 @@ class MainActivity : AppCompatActivity() {
         storage = LocalStorageManager.getInstance()
         setupPending = savedInstanceState?.getBoolean(STATE_SETUP_PENDING) == true
         shell.apkChoice = savedInstanceState?.let { BundleCompat.getParcelable(it, STATE_APK_CHOICE, Uri::class.java) }
-        // A recreated activity keeps the intent, but the user asked once.
-        turnOnFirewall = savedInstanceState == null && intent.getBooleanExtra(EXTRA_TURN_ON_FIREWALL, false)
+        // A recreated activity keeps the intent, but the tap counts once.
+        turnOnFirewall = savedInstanceState?.getBoolean(STATE_TURN_ON_FIREWALL) ?: intent.getBooleanExtra(EXTRA_TURN_ON_FIREWALL, false)
+        shell.firewallOff = savedInstanceState?.getBoolean(STATE_FIREWALL_OFF) == true
+        firewallOffered = savedInstanceState?.getBoolean(STATE_FIREWALL_OFFERED) == true
         val connection = WorkConnectionState(this, savedInstanceState, retained, ::showLists, ::onAppServiceChanged)
         this.connection = connection
         personalApps = AppListState(this, connection, shell, work = false)
@@ -253,6 +256,9 @@ class MainActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_SETUP_PENDING, setupPending)
         outState.putParcelable(STATE_APK_CHOICE, shell.apkChoice)
+        outState.putBoolean(STATE_TURN_ON_FIREWALL, turnOnFirewall)
+        outState.putBoolean(STATE_FIREWALL_OFF, shell.firewallOff)
+        outState.putBoolean(STATE_FIREWALL_OFFERED, firewallOffered)
         connection?.onSaveInstanceState(outState)
     }
 
@@ -353,8 +359,9 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_TURN_ON_FIREWALL = "turn_on_firewall"
         private const val STATE_SETUP_PENDING = "setup_pending"
         private const val STATE_APK_CHOICE = "apk_choice"
-        // Once while Silo runs.
-        private var firewallOffered = false
+        private const val STATE_TURN_ON_FIREWALL = "turn_on_firewall"
+        private const val STATE_FIREWALL_OFF = "firewall_off"
+        private const val STATE_FIREWALL_OFFERED = "firewall_offered"
         // An APK, or an archive of split APKs; most file managers have no type of their own for those.
         private val APK_TYPES = arrayOf("application/vnd.android.package-archive", "application/zip", "application/octet-stream",
             "application/vnd.apkm", "application/xapk-package-archive")

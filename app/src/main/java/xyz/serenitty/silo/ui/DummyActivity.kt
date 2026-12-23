@@ -189,6 +189,14 @@ class DummyActivity : Activity() {
             completed = true
             MAIN.removeCallbacks(answerTimeout)
             confirmation = null
+            if (resultCode == ShelterService.RESULT_NOT_CONFIRMED && intent.getBooleanExtra(EXTRA_BLOCK_NETWORK, false)) {
+                // Nothing could freeze the app if Android installed it later.
+                try {
+                    app.packageManager.packageInstaller.abandonSession(sessionId)
+                } catch (e: RuntimeException) {
+                    // Android has finished it.
+                }
+            }
             try {
                 clearCallback()
                 releaseForwardedApk(app)

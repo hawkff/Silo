@@ -19,6 +19,8 @@ import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.security.interfaces.RSAPublicKey
 import java.util.Base64
+import java.util.Timer
+import java.util.TimerTask
 import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
@@ -46,13 +48,16 @@ class AdbConnection(
     private val key: PrivateKey,
     private val cert: X509Certificate
 ) : Closeable {
+    @Volatile
     private var socket: Socket = Socket().also {
         it.tcpNoDelay = true
         runCatching { it.connect(InetSocketAddress(host, port), 1_000) }.onFailure { e -> it.close(); throw e }
     }
     private var nextId = 0
 
-    fun connect(timeoutMs: Int) {
+    fun connect(timeoutMs: Int) = within(timeoutMs, ::close) { greet(timeoutMs) }
+
+    private fun greet(timeoutMs: Int) {
         socket.soTimeout = timeoutMs
         write(A_CNXN, A_VERSION, MAX_PAYLOAD, "host::\u0000".toByteArray())
         while (true) {
@@ -74,8 +79,10 @@ class AdbConnection(
         }
     }
 
+    fun shell(cmd: String, timeoutMs: Int): String = within(timeoutMs, ::close) { run(cmd, timeoutMs) }
+
     @Synchronized
-    fun shell(cmd: String, timeoutMs: Int): String {
+    private fun run(cmd: String, timeoutMs: Int): String {
         socket.soTimeout = timeoutMs
         val local = ++nextId
         write(A_OPEN, local, 0, "shell:$cmd\u0000".toByteArray())
@@ -119,7 +126,25 @@ class AdbConnection(
 }
 
 fun adbPair(host: String, port: Int, code: ByteArray, key: PrivateKey, cert: X509Certificate) {
-    (tlsContext(key, cert).socketFactory.createSocket(host, port) as SSLSocket).use { s ->
+    val socket = tlsContext(key, cert).socketFactory.createSocket(host, port) as SSLSocket
+    within(10_000, socket::close) { pair(socket, code, key, cert) }
+}
+
+/** Closes the connection if [block] takes longer: a socket's own timeout starts again with every byte. */
+private fun <T> within(timeoutMs: Int, close: () -> Unit, block: () -> T): T {
+    val timer = Timer(true)
+    timer.schedule(object : TimerTask() {
+        override fun run() = close()
+    }, timeoutMs.toLong())
+    try {
+        return block()
+    } finally {
+        timer.cancel()
+    }
+}
+
+private fun pair(socket: SSLSocket, code: ByteArray, key: PrivateKey, cert: X509Certificate) {
+    socket.use { s ->
         s.tcpNoDelay = true
         s.soTimeout = 3_000
         s.startHandshake()

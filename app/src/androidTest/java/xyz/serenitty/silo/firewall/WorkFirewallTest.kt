@@ -25,7 +25,9 @@ class WorkFirewallTest {
     fun partsOfAndroidAreLeftOut() {
         assertTrue(WorkFirewall.setPackages(context, listOf(app, "android", "com.android.settings")))
         assertEquals(setOf(app), WorkFirewall.packages(context))
-        assertEquals(0, WorkFirewall.uids(context).size)
+        assertEquals(0, WorkFirewall.uids(context, listOf(app)).size)
+        WorkFirewall.hold(context, "com.android.settings")
+        assertEquals(setOf(app), WorkFirewall.packages(context))
     }
 
     @Test
@@ -39,7 +41,7 @@ class WorkFirewallTest {
         WorkFirewall.hold(context, context.packageName)
         assertTrue(WorkFirewall.release(context, IntArray(0)))
         assertEquals("Not blocked yet", setOf(context.packageName), WorkFirewall.held(context))
-        assertTrue(WorkFirewall.release(context, WorkFirewall.uids(context)))
+        assertTrue(WorkFirewall.release(context, WorkFirewall.uids(context, listOf(context.packageName))))
         assertEquals(emptySet<String>(), WorkFirewall.held(context))
         assertEquals("Still blocked", setOf(context.packageName), WorkFirewall.packages(context))
     }

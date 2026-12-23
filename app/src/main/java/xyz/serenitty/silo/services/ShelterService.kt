@@ -137,10 +137,14 @@ class ShelterService : Service() {
                 intent.putExtra("split_apks", app.splitApks)
                 intent.putExtra(DummyActivity.EXTRA_BLOCK_NETWORK, blockNetwork)
                 startInDummyActivityOrCancel(intent, callback)
+            } else if (isProfileOwner && blockNetwork && WorkFirewall.isPartOfAndroid(this@ShelterService, app.packageName)) {
+                callback.callback(RESULT_NETWORK_PROTECTED)
             } else if (isProfileOwner) {
                 // We can only enable system apps in our own profile
-                if (blockNetwork || app.packageName in WorkFirewall.packages(this@ShelterService)) WorkFirewall.hold(this@ShelterService, app.packageName)
                 policyManager.enableSystemApp(adminComponent, app.packageName)
+                if (blockNetwork || app.packageName in WorkFirewall.packages(this@ShelterService)) {
+                    WorkFirewall.hold(this@ShelterService, app.packageName)
+                }
                 // Also set the hidden state to false, unless the app waits for the firewall.
                 Utility.unfreeze(this@ShelterService, listOf(app.packageName))
                 callback.callback(Activity.RESULT_OK)
@@ -303,9 +307,12 @@ class ShelterService : Service() {
 
         override fun getFirewallPackages(): List<String> = WorkFirewall.packages(workProfile()).sorted()
 
-        override fun setFirewallPackages(packages: List<String>): Boolean = WorkFirewall.setPackages(workProfile(), packages)
+        override fun setFirewallPackages(packages: List<String>): Boolean {
+            val vpn = WorkSecurity.alwaysOnVpnPackage(workProfile())
+            return WorkFirewall.setPackages(workProfile(), packages.filter { it != vpn })
+        }
 
-        override fun getFirewallUids(): IntArray = WorkFirewall.uids(workProfile())
+        override fun getFirewallUids(packages: List<String>): IntArray = WorkFirewall.uids(workProfile(), packages)
 
         override fun getFirewallHeld(): List<String> = WorkFirewall.held(workProfile()).toList()
 
@@ -440,6 +447,8 @@ class ShelterService : Service() {
         const val RESULT_NOT_CONFIRMED = 100003
 
         const val RESULT_CANNOT_COPY = 100004
+        // The app is part of Android, so the firewall can't block it.
+        const val RESULT_NETWORK_PROTECTED = 100005
 
         private const val APP_FLAGS = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES
         private const val NOTIFICATION_ID = 0x49a11

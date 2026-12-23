@@ -55,6 +55,9 @@ class ProfileConfigTest {
         var restartFreeze = listOf<String>()
         var firewall = listOf<String>()
 
+        // None of them installed, so there is no rule to set.
+        override fun getFirewallUids(packages: MutableList<String>?) = IntArray(0)
+        override fun releaseFirewallApps(uids: IntArray?) = true
         override fun getFirewallPackages(): MutableList<String> = firewall.toMutableList()
         override fun setFirewallPackages(packages: MutableList<String>?): Boolean {
             firewall = packages!!.toList()
