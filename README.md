@@ -167,8 +167,8 @@ Both file options start off.
   the other profile's files. Turning it off removes Silo's picker routes. It
   leaves Android's own picker options and access an app already got.
 - File Shuttle lets you browse, copy and rename files between profiles in the
-  Files app. When you turn it on, Silo asks for storage and overlay permissions in
-  both profiles. File Shuttle isn't available on Android 10 or on low-memory
+  Files app. When you turn it on, Silo asks for storage and overlay permissions
+  in both profiles. File Shuttle isn't available on Android 10 or on low-memory
   devices.
 
 Other settings:
@@ -293,22 +293,21 @@ Things to know:
 ## Backups
 
 Silo exports its settings, Work profile security, the list of work apps and
-their Auto freeze and notification choices to a file. Export encrypts the file with your password
-by default, using Argon2id and AES-256-GCM. You can export without encryption
-after a warning.
+their Auto freeze and notification choices to a file. Export encrypts the file
+with your password by default, using Argon2id and AES-256-GCM. You can export
+without encryption after a warning.
 
 Automatic backups write an encrypted backup to a folder you pick a few seconds
 after you change a setting. They need a password and keep the number of
 versions you choose. Silo stores the password encrypted with a key that stays
 on the device. Silo can't recover a lost password.
 
-Silo blocks screenshots of backup password dialogs. Before you import a
-backup, Silo shows what it contains and what would change. You choose which
-settings can expand sharing between profiles, change the always-on VPN or turn
-off protection in Work. Strict isolation keeps its
-sharing restrictions in place during import. Silo offers to clone missing
-work apps and doesn't install or remove apps without asking. Android's own
-app backup stays off for Silo.
+Silo blocks screenshots of backup password dialogs. Before you import a backup,
+Silo shows what it contains and what would change. You choose which settings can
+expand sharing between profiles, change the always-on VPN or turn off protection
+in Work. Strict isolation keeps its sharing restrictions in place during import.
+Silo offers to clone missing work apps and doesn't install or remove apps
+without asking. Android's own app backup stays off for Silo.
 
 ## Device owner mode
 
