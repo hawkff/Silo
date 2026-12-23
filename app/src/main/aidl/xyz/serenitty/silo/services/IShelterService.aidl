@@ -19,6 +19,8 @@ interface IShelterService {
     oneway void loadIcon(in ApplicationInfoWrapper info, ILoadIconCallback callback);
     void installApp(in ApplicationInfoWrapper app, IAppInstallCallback callback);
     void installApk(in UriForwardProxy uri, IAppInstallCallback callback);
+    // Makes a separate app from one in this profile, or makes such a copy again from the app's current version.
+    void copyApp(in ApplicationInfoWrapper app, IAppInstallCallback callback);
     void uninstallApp(in ApplicationInfoWrapper app, IAppInstallCallback callback);
     // Return Android's setApplicationHidden result, so callers report only confirmed changes.
     boolean freezeApp(in ApplicationInfoWrapper app);

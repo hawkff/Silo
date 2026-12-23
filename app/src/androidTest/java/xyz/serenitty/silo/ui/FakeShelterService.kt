@@ -22,6 +22,9 @@ open class FakeShelterService : IShelterService.Stub() {
     override fun installApk(uri: UriForwardProxy?, callback: IAppInstallCallback?) {
         unused()
     }
+    override fun copyApp(app: ApplicationInfoWrapper?, callback: IAppInstallCallback?) {
+        unused()
+    }
     override fun uninstallApp(app: ApplicationInfoWrapper?, callback: IAppInstallCallback?) {
         unused()
     }
