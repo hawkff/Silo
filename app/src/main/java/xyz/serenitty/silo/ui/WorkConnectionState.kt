@@ -35,6 +35,7 @@ import androidx.lifecycle.Lifecycle
 import xyz.serenitty.silo.R
 import xyz.serenitty.silo.backup.AutomaticBackups
 import xyz.serenitty.silo.ShelterApplication
+import xyz.serenitty.silo.firewall.Firewall
 import xyz.serenitty.silo.services.IShelterService
 import xyz.serenitty.silo.services.IStartActivityProxy
 import xyz.serenitty.silo.services.KillerService
@@ -92,6 +93,7 @@ class WorkConnectionState(
     private var mainServiceSeen = false
     private var pendingApk: Uri? =
         savedInstanceState?.let { BundleCompat.getParcelable(it, STATE_PENDING_APK, Uri::class.java) }
+    private var pendingBlocked = savedInstanceState?.getBoolean(STATE_PENDING_BLOCKED) == true
 
     /** Whether the last discovery found the work profile paused. */
     var isWorkPaused = false
@@ -351,9 +353,11 @@ class WorkConnectionState(
         activity.startService(Intent(activity, KillerService::class.java).putExtra("extra", extras))
     }
 
-    fun installApk(uri: Uri) {
+    /** With [blockNetwork], the app stays frozen until the firewall blocks it. */
+    fun installApk(uri: Uri, blockNetwork: Boolean = false) {
         // The picker can return before the new activity attaches to the retained Binder.
         pendingApk = uri
+        pendingBlocked = blockNetwork
         installPendingApk()
         if (pendingApk != null && !isServiceAlive(workService)) {
             // The work process may have exited while the picker was open.
@@ -370,10 +374,11 @@ class WorkConnectionState(
         val service = workService
         if (!canLaunchWork || service == null || !isServiceAlive(service)) return
         pendingApk = null
+        val blocked = pendingBlocked
         val context = activity.applicationContext
         // Opened off the main thread, since a provider may be slow.
         Thread {
-            val failure = sendApk(context, service, uri)
+            val failure = sendApk(context, service, uri, blocked)
             if (failure != null) ContextCompat.getMainExecutor(context).execute {
                 Toast.makeText(context, failure, Toast.LENGTH_LONG).show()
                 if (failure == R.string.install_app_to_profile_unconfirmed) onWorkServiceDied(service)
@@ -411,6 +416,7 @@ class WorkConnectionState(
     fun onSaveInstanceState(outState: Bundle) {
         outState.putString(STATE_WORK_BIND_KEY, bindKey)
         outState.putParcelable(STATE_PENDING_APK, pendingApk)
+        outState.putBoolean(STATE_PENDING_BLOCKED, pendingBlocked)
     }
 
     fun retain(): RetainedWorkConnection {
@@ -590,6 +596,7 @@ class WorkConnectionState(
     private companion object {
         const val STATE_WORK_BIND_KEY = "work_bind_key"
         const val STATE_PENDING_APK = "pending_apk"
+        const val STATE_PENDING_BLOCKED = "pending_blocked"
         const val WORK_CONNECTION_TIMEOUT_MS = 5_000L
         const val WORK_BIND_TIMEOUT_MS = 15_000L
         const val WORK_RESTART_BACKOFF_MS = 10_000L
@@ -597,7 +604,7 @@ class WorkConnectionState(
         val WORK_CONNECTION = ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, ArrayBlockingQueue(1))
 
         // Null once sent, otherwise the message to show.
-        private fun sendApk(context: Context, service: IShelterService, uri: Uri): Int? {
+        private fun sendApk(context: Context, service: IShelterService, uri: Uri, blockNetwork: Boolean): Int? {
             val apk = try {
                 val archive = context.contentResolver.openInputStream(uri)!!.use(::isApkArchive)
                     ?: return R.string.install_not_an_apk
@@ -614,7 +621,7 @@ class WorkConnectionState(
             var sent = false
             return try {
                 val callback = newApkInstallCallback(context, service)
-                service.installApk(apk, callback)
+                service.installApk(apk, callback, blockNetwork)
                 sent = true
                 callback.watch(service.asBinder())
                 null
@@ -641,6 +648,7 @@ class WorkConnectionState(
                     // Not confirmed may still mean installed.
                     AutomaticBackups.get(context).onSettingsChanged(workService)
                     Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    if (result == Activity.RESULT_OK) Firewall.afterInstall(context, workService)
                 }
             }
         }

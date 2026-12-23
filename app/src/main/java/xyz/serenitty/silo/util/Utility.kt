@@ -32,6 +32,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.net.toUri
 import xyz.serenitty.silo.R
+import xyz.serenitty.silo.firewall.WorkFirewall
 import xyz.serenitty.silo.receivers.RestartFreezeReceiver
 import xyz.serenitty.silo.receivers.ShelterDeviceAdminReceiver
 import xyz.serenitty.silo.services.IShelterService
@@ -273,6 +274,7 @@ object Utility {
         // Used by FreezeService in profile
         allow(IntentFilter(DummyActivity.PUBLIC_FREEZE_ALL), DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED)
         allow(IntentFilter(DummyActivity.FINALIZE_PROVISION), DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED)
+        allow(IntentFilter(DummyActivity.TURN_ON_FIREWALL), DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED)
         if (!isolated) {
             allow(IntentFilter(DummyActivity.START_FILE_SHUTTLE), DevicePolicyManager.FLAG_MANAGED_CAN_ACCESS_PARENT)
             allow(IntentFilter(DummyActivity.START_FILE_SHUTTLE_2), DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED)
@@ -454,18 +456,30 @@ object Utility {
             || links and IShelterService.LINKS_WORK_TO_PERSONAL_SUSPENDED == 0)
     }
 
+    fun labels(context: Context, packageNames: Collection<String>): List<CharSequence> = packageNames.map {
+        val packages = context.packageManager
+        try {
+            packages.getApplicationLabel(packages.getApplicationInfo(it, PackageManager.MATCH_UNINSTALLED_PACKAGES))
+        } catch (e: PackageManager.NameNotFoundException) {
+            it
+        }
+    }
+
     /**
-     * Unfreezes [packageNames] and returns the ones Android refused. Android saves the policy at once, but the apps'
-     * state up to 10 seconds later. If the phone loses power in between, Android 14 to 16 find the two at odds and crash
-     * each time it starts, so this saves the state right away. Every unfreeze must go through here.
+     * Unfreezes [packageNames] and returns the ones that stay frozen: Android refused them, or they wait for Silo's
+     * firewall. Android saves the policy at once, but the apps' state up to 10 seconds later. If the phone loses power
+     * in between, Android 14 to 16 find the two at odds and crash each time it starts, so this saves the state right
+     * away. Every unfreeze must go through here.
      */
     fun unfreeze(context: Context, packageNames: Collection<String>): List<String> {
         val policy = context.getSystemService(DevicePolicyManager::class.java)!!
         val admin = ComponentName(context, ShelterDeviceAdminReceiver::class.java)
+        val held = WorkFirewall.held(context)
         try {
             return packageNames.filterNot {
                 try {
-                    policy.setApplicationHidden(admin, it, false)
+                    // Android also answers false for an app that isn't frozen.
+                    it !in held && (policy.setApplicationHidden(admin, it, false) || !policy.isApplicationHidden(admin, it))
                 } catch (e: RuntimeException) {
                     false
                 }

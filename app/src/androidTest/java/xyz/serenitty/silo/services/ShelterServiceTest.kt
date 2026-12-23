@@ -138,7 +138,7 @@ class ShelterServiceTest {
         try {
             service.installApk(UriForwardProxy(context, Uri.fromFile(apk)), object : IAppInstallCallback.Stub() {
                 override fun callback(result: Int) {}
-            })
+            }, false)
             fail("The failed launch was not reported")
         } catch (expected: IllegalStateException) {
         }
@@ -165,7 +165,7 @@ class ShelterServiceTest {
                 results += result
             }
         }
-        service.installApp(app, callback)
+        service.installApp(app, callback, false)
         service.uninstallApp(app, callback)
         assertEquals(listOf(Activity.RESULT_CANCELED, Activity.RESULT_CANCELED), results)
     }

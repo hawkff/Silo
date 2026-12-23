@@ -147,6 +147,7 @@
                 <action android:name="${applicationId}.action.SYNCHRONIZE_PREFERENCE" />
                 <action android:name="${applicationId}.action.OPEN_LINK_IN_WORK" />
                 <action android:name="${applicationId}.action.OPEN_LINK_IN_PERSONAL" />
+                <action android:name="${applicationId}.action.TURN_ON_FIREWALL" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
@@ -186,6 +187,11 @@
             android:exported="false" />
 
         <activity android:name="xyz.serenitty.silo.ui.DummyActivity$FreezeAllNotificationActivity"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.AppCompat.Translucent.NoTitleBar"
+            android:exported="false" />
+
+        <activity android:name="xyz.serenitty.silo.ui.DummyActivity$TurnOnFirewallActivity"
             android:excludeFromRecents="true"
             android:theme="@style/Theme.AppCompat.Translucent.NoTitleBar"
             android:exported="false" />
@@ -322,6 +328,10 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!-- Gets the firewall's pairing code from its notification. -->
+        <service android:name="xyz.serenitty.silo.firewall.FirewallPairingService"
+            android:exported="false" />
 
         <service android:name="xyz.serenitty.silo.services.PermissionWatcherJob"
             android:permission="android.permission.BIND_JOB_SERVICE"

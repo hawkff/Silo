@@ -16,13 +16,13 @@ open class FakeShelterService : IShelterService.Stub() {
     override fun stopShelterService(kill: Boolean) {}
     override fun getApps(callback: IGetAppsCallback?, showAll: Boolean, includeWorkPolicy: Boolean, deadline: Long) {}
     override fun loadIcon(info: ApplicationInfoWrapper?, callback: ILoadIconCallback?) {}
-    override fun installApp(app: ApplicationInfoWrapper?, callback: IAppInstallCallback?) {
+    override fun installApp(app: ApplicationInfoWrapper?, callback: IAppInstallCallback?, blockNetwork: Boolean) {
         unused()
     }
-    override fun installApk(uri: UriForwardProxy?, callback: IAppInstallCallback?) {
+    override fun installApk(uri: UriForwardProxy?, callback: IAppInstallCallback?, blockNetwork: Boolean) {
         unused()
     }
-    override fun copyApp(app: ApplicationInfoWrapper?, callback: IAppInstallCallback?) {
+    override fun copyApp(app: ApplicationInfoWrapper?, callback: IAppInstallCallback?, blockNetwork: Boolean) {
         unused()
     }
     override fun uninstallApp(app: ApplicationInfoWrapper?, callback: IAppInstallCallback?) {
@@ -65,6 +65,11 @@ open class FakeShelterService : IShelterService.Stub() {
 
     override fun getRestartFreezePackages(): MutableList<String> = unused()
     override fun setRestartFreezePackages(packages: MutableList<String>?): Boolean = unused()
+    override fun getFirewallPackages(): MutableList<String> = unused()
+    override fun setFirewallPackages(packages: MutableList<String>?): Boolean = unused()
+    override fun getFirewallUids(packages: MutableList<String>?): IntArray = unused()
+    override fun getFirewallHeld(): MutableList<String> = unused()
+    override fun releaseFirewallApps(uids: IntArray?): Boolean = unused()
     override fun setMeteredDataBlocked(packageName: String?, blocked: Boolean): Boolean = unused()
     override fun getIsolationState(): Int = IShelterService.ISOLATION_OFF
     override fun setIsolationEnabled(enabled: Boolean): Boolean = unused()

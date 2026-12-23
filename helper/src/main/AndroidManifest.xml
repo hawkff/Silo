@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Only to reach wireless debugging on this phone. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The shell user grants this, so that one tap can turn wireless debugging on after a restart. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
+
+    <queries>
+        <package android:name="xyz.serenitty.silo" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:label="Silo firewall helper"
+        tools:ignore="DataExtractionRules,HardcodedText">
+        <!-- Accepts calls from Silo only. -->
+        <provider
+            android:name=".HelperProvider"
+            android:authorities="${applicationId}"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
+    </application>
+</manifest>

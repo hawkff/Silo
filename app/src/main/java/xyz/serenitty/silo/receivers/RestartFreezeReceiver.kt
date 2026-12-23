@@ -8,12 +8,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
 import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import xyz.serenitty.silo.BuildConfig
 import xyz.serenitty.silo.R
+import xyz.serenitty.silo.firewall.WorkFirewall
 import xyz.serenitty.silo.util.Utility
 import xyz.serenitty.silo.util.WorkSecurity
 
@@ -37,18 +37,12 @@ class RestartFreezeReceiver : BroadcastReceiver() {
         val boot = bootCount(context)
         // Android sends the broadcast each time Work is turned on, too. No restart happened then.
         if (boot == prefs.getInt(KEY_BOOT, -1)) return
-        val packages = context.packageManager
-        val frozen = packages(context).filter { hide(context, it) }
-        val labels = frozen.map {
-            try {
-                packages.getApplicationLabel(packages.getApplicationInfo(it, PackageManager.MATCH_UNINSTALLED_PACKAGES))
-            } catch (e: PackageManager.NameNotFoundException) {
-                it
-            }
-        }
+        // First, since Silo's own firewall decides when its apps can run again.
+        WorkFirewall.holdAll(context)
+        val frozen = (packages(context) - WorkFirewall.packages(context)).filter { hide(context, it) }
         prefs.edit().putInt(KEY_BOOT, boot).putStringSet(KEY_FROZEN, frozen.toSet()).commit()
         if (frozen.isEmpty() || !Utility.canNotify(context, Utility.IMPORTANT_CHANNEL)) return
-        val text = context.getString(R.string.restart_freeze_text, labels.joinToString())
+        val text = context.getString(R.string.restart_freeze_text, Utility.labels(context, frozen).joinToString())
         val unfreeze = PendingIntent.getBroadcast(context, 0,
             Intent(context, RestartFreezeReceiver::class.java).setAction(ACTION_UNFREEZE)
                 .putExtra(EXTRA_PACKAGES, frozen.toTypedArray()),

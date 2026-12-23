@@ -33,6 +33,8 @@ import androidx.core.content.ContextCompat
 import xyz.serenitty.silo.BuildConfig
 import xyz.serenitty.silo.R
 import xyz.serenitty.silo.ShelterApplication
+import xyz.serenitty.silo.firewall.Firewall
+import xyz.serenitty.silo.firewall.WorkFirewall
 import xyz.serenitty.silo.receivers.RefreezeNotificationReceiver
 import xyz.serenitty.silo.receivers.ShelterDeviceAdminReceiver
 import xyz.serenitty.silo.services.FreezeService
@@ -187,6 +189,14 @@ class DummyActivity : Activity() {
             completed = true
             MAIN.removeCallbacks(answerTimeout)
             confirmation = null
+            if (resultCode == ShelterService.RESULT_NOT_CONFIRMED && intent.getBooleanExtra(EXTRA_BLOCK_NETWORK, false)) {
+                // Nothing could freeze the app if Android installed it later.
+                try {
+                    app.packageManager.packageInstaller.abandonSession(sessionId)
+                } catch (e: RuntimeException) {
+                    // Android has finished it.
+                }
+            }
             try {
                 clearCallback()
                 releaseForwardedApk(app)
@@ -306,7 +316,7 @@ class DummyActivity : Activity() {
                 || AuthenticationUtility.checkIntent(intent)) // The private notification relay.
         } else if (isUnfreezeAndLaunchAction(action) || FREEZE_ALL_IN_LIST == action || OPEN_LINK_IN_WORK == action) {
             isProfileOwner && AuthenticationUtility.checkIntent(intent)
-        } else if (OPEN_LINK_IN_PERSONAL == action) {
+        } else if (OPEN_LINK_IN_PERSONAL == action || TURN_ON_FIREWALL == action) {
             !isProfileOwner && AuthenticationUtility.checkIntent(intent)
         } else {
             AuthenticationUtility.checkIntent(intent)
@@ -350,6 +360,10 @@ class DummyActivity : Activity() {
             FREEZE_ALL_IN_LIST -> actionFreezeAllInList()
             START_FILE_SHUTTLE, START_FILE_SHUTTLE_2 -> actionStartFileShuttle()
             OPEN_LINK_IN_WORK, OPEN_LINK_IN_PERSONAL -> actionOpenLink()
+            TURN_ON_FIREWALL -> {
+                startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_TURN_ON_FIREWALL, true))
+                finish()
+            }
             else -> finish()
         }
     }
@@ -387,6 +401,13 @@ class DummyActivity : Activity() {
             if (resumed) startConfirmation()
             return
         }
+        if (status == PackageInstaller.STATUS_SUCCESS && isProfileOwner && INSTALL_PACKAGE == request.intent.action) {
+            val name = intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME) ?: request.intent.getStringExtra("package")
+            // Before anything can start the app. A listed app that comes back has a new UID, which no rule blocks yet.
+            if (name != null && (request.intent.getBooleanExtra(EXTRA_BLOCK_NETWORK, false) || name in WorkFirewall.packages(this))) {
+                WorkFirewall.hold(this, name)
+            }
+        }
         appInstallFinished(when (status) {
             PackageInstaller.STATUS_SUCCESS -> RESULT_OK
             PackageInstaller.STATUS_FAILURE_ABORTED -> RESULT_CANCELED
@@ -396,7 +417,8 @@ class DummyActivity : Activity() {
 
     // The user chose to copy an app that installs fine otherwise, so its failure needs an explanation.
     private fun failure(request: InstallerRequest) =
-        if (request.intent.hasExtra("copy_of")) ShelterService.RESULT_CANNOT_COPY else RESULT_CANCELED
+        if (request.intent.hasExtra("copy_of") || request.intent.hasExtra(EXTRA_FIREWALL_HELPER)) ShelterService.RESULT_CANNOT_COPY
+        else RESULT_CANCELED
 
     private fun startConfirmation() {
         val request = installerRequest ?: return
@@ -509,6 +531,10 @@ class DummyActivity : Activity() {
         val extras = request.intent
         extras.getStringExtra("copy_of")?.let { original ->
             installThroughSession(request) { session -> writeCopy(applicationContext, original, extras.getStringExtra("package")!!, session) }
+            return
+        }
+        if (extras.getBooleanExtra(EXTRA_FIREWALL_HELPER, false)) {
+            installThroughSession(request) { session -> writeFirewallHelper(applicationContext, session) }
             return
         }
         // A cloned app's own APK, or a forwarded APK: a FileProviderProxy Uri for a descriptor the other profile sent.
@@ -657,6 +683,11 @@ class DummyActivity : Activity() {
             finish()
             return
         }
+        if (packageName in WorkFirewall.held(this)) {
+            Toast.makeText(this, getString(R.string.firewall_waiting, appLabel(packageName)), Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         val packages = intent.getStringArrayExtra(EXTRA_LINKED_PACKAGES)
         val packagesShouldFreeze = intent.getBooleanArrayExtra(EXTRA_LINKED_PACKAGES_SHOULD_FREEZE)
         if (packages != null && (packagesShouldFreeze == null || packagesShouldFreeze.size != packages.size)) {
@@ -765,11 +796,7 @@ class DummyActivity : Activity() {
             skipped.map { ComponentName(it.packageName, it.name) }.toTypedArray())
     }
 
-    private fun appLabel(packageName: String): CharSequence = try {
-        packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0))
-    } catch (e: PackageManager.NameNotFoundException) {
-        packageName
-    }
+    private fun appLabel(packageName: String): CharSequence = Utility.labels(this, listOf(packageName)).single()
 
     /**
      * The Freeze marked apps tile's entry point. It runs in its own task, so finishing returns to the app the user
@@ -792,6 +819,18 @@ class DummyActivity : Activity() {
             if (Utility.isWorkProfileOwner(this) && AuthenticationUtility.hasProvisioningKey()) {
                 // Mint the short-lived signature when the notification is tapped, not when posted.
                 forwardToOtherProfile(this, Intent(PUBLIC_FREEZE_ALL))
+            } else {
+                finish()
+            }
+        }
+    }
+
+    /** The action of Work's notification after a restart. Personal's Silo, which can set the rules, takes over. */
+    class TurnOnFirewallActivity : Activity() {
+        override fun onCreate(savedInstanceState: Bundle?) {
+            super.onCreate(savedInstanceState)
+            if (Utility.isWorkProfileOwner(this) && AuthenticationUtility.hasProvisioningKey()) {
+                forwardToOtherProfile(this, Intent(TURN_ON_FIREWALL))
             } else {
                 finish()
             }
@@ -964,6 +1003,7 @@ class DummyActivity : Activity() {
         // Two actions, so the receiving profile never also offers the route back.
         const val OPEN_LINK_IN_WORK = BuildConfig.APPLICATION_ID + ".action.OPEN_LINK_IN_WORK"
         const val OPEN_LINK_IN_PERSONAL = BuildConfig.APPLICATION_ID + ".action.OPEN_LINK_IN_PERSONAL"
+        const val TURN_ON_FIREWALL = BuildConfig.APPLICATION_ID + ".action.TURN_ON_FIREWALL"
         internal const val PACKAGEINSTALLER_CALLBACK = BuildConfig.APPLICATION_ID + ".action.PACKAGEINSTALLER_CALLBACK"
 
         const val EXTRA_PACKAGE_NAME = "packageName"
@@ -972,6 +1012,8 @@ class DummyActivity : Activity() {
         const val EXTRA_LINKED_PACKAGES_SHOULD_FREEZE = "linkedPackagesShouldFreeze"
         const val EXTRA_FREEZE_LIST = "list"
         const val EXTRA_SEALED_LINK = "sealed_link"
+        const val EXTRA_BLOCK_NETWORK = "block_network"
+        const val EXTRA_FIREWALL_HELPER = "firewall_helper"
         const val EXTRA_WORK_BIND_KEY = "work_bind_key"
         const val EXTRA_WORK_PROFILE_SERIAL = "work_profile_serial"
         const val EXTRA_PARENT_PROFILE_SERIAL = "parent_profile_serial"
@@ -1104,6 +1146,23 @@ class DummyActivity : Activity() {
         } catch (e: Exception) {
             Log.w("DummyActivity", "Could not copy an app", e)
             false
+        }
+
+        // Signed on the phone like a copy, so Silo's own releases don't need another key.
+        private fun writeFirewallHelper(context: Context, session: PackageInstaller.Session): Boolean {
+            val packed = File(context.cacheDir, "helper.apk")
+            val signed = File(context.cacheDir, "helper-signed.apk")
+            return try {
+                context.assets.open(Firewall.HELPER_ASSET).use { input -> packed.outputStream().use { input.copyTo(it) } }
+                AppCopier.sign(packed, signed)
+                writeApks(context.contentResolver, listOf(Uri.fromFile(signed)), session)
+            } catch (e: Exception) {
+                Log.w("DummyActivity", "Could not install the firewall helper", e)
+                false
+            } finally {
+                packed.delete()
+                signed.delete()
+            }
         }
 
         // Copies every APK of an archive and returns how many bytes the archive has, or -1 to refuse it. Android commits

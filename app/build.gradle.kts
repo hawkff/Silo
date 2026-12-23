@@ -24,6 +24,7 @@ android {
         minSdk = 24
         targetSdk = 37
         versionName = if (releaseTag != null && !commitName.endsWith("-dirty")) releaseTag.removePrefix("v") else commitName
+        buildConfigField("int", "HELPER_VERSION", providers.gradleProperty("silo.helperVersion").get())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
@@ -48,7 +49,32 @@ android {
     namespace = "xyz.serenitty.silo"
 }
 
+/** Puts the firewall's helper app, unsigned, into Silo's assets. */
+abstract class PackHelper @Inject constructor(private val files: FileSystemOperations) : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val apk: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun pack() {
+        files.sync {
+            from(apk)
+            into(assets)
+            rename { "firewall-helper.apk" }
+        }
+    }
+}
+
+val packHelper = tasks.register<PackHelper>("packHelper") {
+    dependsOn(":helper:assembleRelease")
+    apk = project(":helper").layout.buildDirectory.file("outputs/apk/release/helper-release-unsigned.apk")
+}
+
 androidComponents {
+    onVariants { it.sources.assets?.addGeneratedSourceDirectory(packHelper, PackHelper::assets) }
     onVariants(selector().withBuildType("release")) { variant ->
         // Commits on the first-parent chain, so a single-commit history gives 1 and each later commit adds one.
         val versionCode = gitOutput("rev-parse", "--is-shallow-repository").flatMap { shallow ->

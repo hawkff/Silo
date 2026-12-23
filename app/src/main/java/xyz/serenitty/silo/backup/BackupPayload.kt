@@ -22,6 +22,8 @@ internal object WorkSetting {
     const val CALENDAR = "work_calendar_packages"
     /** Package names separated by commas. */
     const val RESTART_FREEZE = "work_restart_freeze_packages"
+    /** Package names separated by commas. */
+    const val FIREWALL = "work_firewall_packages"
     const val UNKNOWN_SOURCES = "work_block_unknown_sources"
     const val PERSONAL_LINKS = "personal_links_to_work"
 
@@ -35,7 +37,8 @@ internal object WorkSetting {
         "work_links_to_personal" to IShelterService.LINKS_WORK_TO_PERSONAL,
         PERSONAL_LINKS to IShelterService.LINKS_PERSONAL_TO_WORK,
     )
-    val KEYS = RESTRICTIONS.keys + LINKS.keys + PERMISSION_AUTO_DENY + PERMISSION_WATCHER + VPN + VPN_LOCKDOWN + CALENDAR + RESTART_FREEZE
+    val KEYS = RESTRICTIONS.keys + LINKS.keys + PERMISSION_AUTO_DENY + PERMISSION_WATCHER + VPN + VPN_LOCKDOWN + CALENDAR +
+        RESTART_FREEZE + FIREWALL
 
     fun packages(value: JsonPrimitive): List<String> = value.content.split(',').filter { it.isNotEmpty() }
 }
@@ -67,7 +70,7 @@ data class BackupPayload(
             },
         ) + WorkSetting.KEYS.associateWith { isBoolean } + mapOf(
             WorkSetting.VPN to { value -> value.isString && (value.content.isEmpty() || isPackageName(value.content)) },
-        ) + listOf(WorkSetting.CALENDAR, WorkSetting.RESTART_FREEZE).associateWith {
+        ) + listOf(WorkSetting.CALENDAR, WorkSetting.RESTART_FREEZE, WorkSetting.FIREWALL).associateWith {
             { value -> value.isString && WorkSetting.packages(value).all(::isPackageName) }
         }
 

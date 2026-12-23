@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import xyz.serenitty.silo.firewall.WorkFirewall
 import xyz.serenitty.silo.receivers.RestartFreezeReceiver
 import xyz.serenitty.silo.services.FileShuttleService
 import xyz.serenitty.silo.services.PermissionWatcher
@@ -29,6 +30,7 @@ class ShelterApplication : Application() {
         Utility.watchCrossProfilePickingRestrictions(this)
         LauncherIcon.ensureLauncherEntry(this)
         PermissionWatcher.onProcessStart(this)
+        WorkFirewall.watchInstalls(this)
         // Retries a rebuild that failed after an update; off the main thread, it makes many policy calls.
         thread { Utility.reconcileWorkPoliciesAfterUpdate(this) }
     }

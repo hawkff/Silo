@@ -3,6 +3,7 @@
 package xyz.serenitty.silo.ui
 
 import android.graphics.Typeface
+import android.net.Uri
 import android.text.Spanned
 import android.text.style.StyleSpan
 import androidx.activity.compose.BackHandler
@@ -101,6 +102,12 @@ class MainShellState {
     var showAll by mutableStateOf(false)
     var workTab by mutableStateOf(false)
 
+    /** A restart turned the firewall off and the user hasn't answered yet. */
+    var firewallOff by mutableStateOf(false)
+
+    /** An APK to install in Work once the user has chosen whether it gets network access. */
+    var apkChoice by mutableStateOf<Uri?>(null)
+
     // Search lives as long as the lists, which reload when the activity is recreated.
     var searching by mutableStateOf(false)
     var query by mutableStateOf("")
@@ -121,6 +128,9 @@ private data object AppearanceRoute
 private data object AppIconRoute
 
 @Serializable
+private data object FirewallRoute
+
+@Serializable
 private data object GlassRoute
 
 @Serializable
@@ -136,6 +146,7 @@ fun setMainShellContent(activity: MainActivity) {
             NavHost(navController, startDestination = AppsRoute) {
                 composable<AppsRoute> {
                     AppsScreen(activity, onOpenAppearance = { navController.navigate(AppearanceRoute) },
+                        onOpenFirewall = { navController.navigate(FirewallRoute) },
                         onOpenPermissions = { navController.navigate(AppPermissionsRoute(it.packageName, it.displayLabel)) })
                 }
                 composable<AppearanceRoute> {
@@ -144,6 +155,9 @@ fun setMainShellContent(activity: MainActivity) {
                         onOpenAppIcon = { navController.navigate(AppIconRoute) },
                         onOpenGlass = { navController.navigate(GlassRoute) },
                     )
+                }
+                composable<FirewallRoute> {
+                    FirewallScreen(activity.shell.workService, activity::turnOnFirewall, onBack = { navController.popBackStack() })
                 }
                 composable<AppIconRoute> { AppIconScreen(onBack = { navController.popBackStack() }) }
                 composable<GlassRoute> { GlassScreen(onBack = { navController.popBackStack() }) }
@@ -163,6 +177,7 @@ private enum class ShellDialog { SHOW_ALL_WARNING, WORK_PROFILE_CONTROLS, WORK_P
 private fun AppsScreen(
     activity: MainActivity,
     onOpenAppearance: () -> Unit,
+    onOpenFirewall: () -> Unit,
     onOpenPermissions: (ApplicationInfoWrapper) -> Unit,
 ) {
     val state = activity.shell
@@ -183,7 +198,7 @@ private fun AppsScreen(
                 if (selecting != null) {
                     SelectionTopBar(selecting)
                 } else {
-                    AppsTopBar(activity, state, onOpenAppearance, onShowDialog = { dialog = it })
+                    AppsTopBar(activity, state, onOpenAppearance, onOpenFirewall, onShowDialog = { dialog = it })
                 }
             }
         },
@@ -222,6 +237,20 @@ private fun AppsScreen(
                 }
             }
         }
+    }
+    if (state.apkChoice != null) {
+        InstallChoiceDialog(hazeState, stringResource(R.string.install_apk_in_work_title),
+            onDismiss = { state.apkChoice = null }, onInstall = activity::installChosenApk)
+    } else if (state.firewallOff) {
+        SiloDialog(
+            hazeState,
+            title = stringResource(R.string.firewall_off_title),
+            text = textResource(R.string.firewall_off_text),
+            dismissLabel = stringResource(R.string.firewall_later),
+            onDismiss = { state.firewallOff = false },
+            confirmLabel = stringResource(R.string.firewall_turn_on),
+            onConfirm = activity::turnOnFirewall,
+        )
     }
     when (dialog) {
         ShellDialog.SHOW_ALL_WARNING -> SiloDialog(
@@ -277,6 +306,7 @@ private fun AppsTopBar(
     activity: MainActivity,
     state: MainShellState,
     onOpenAppearance: () -> Unit,
+    onOpenFirewall: () -> Unit,
     onShowDialog: (ShellDialog) -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -366,6 +396,10 @@ private fun AppsTopBar(
                             if (state.showAll) activity.setShowAll(false) else onShowDialog(ShellDialog.SHOW_ALL_WARNING)
                         },
                     )
+                    DropdownMenuItem(text = { Text(stringResource(R.string.firewall)) }, onClick = {
+                        menuOpen = false
+                        onOpenFirewall()
+                    })
                     DropdownMenuItem(text = { Text(stringResource(R.string.appearance)) }, onClick = {
                         menuOpen = false
                         onOpenAppearance()

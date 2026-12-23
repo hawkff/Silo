@@ -88,6 +88,7 @@ import xyz.serenitty.silo.backup.ImportPlan
 import xyz.serenitty.silo.backup.ImportResult
 import xyz.serenitty.silo.backup.ProfileConfig
 import xyz.serenitty.silo.backup.SETTING_LABELS
+import xyz.serenitty.silo.firewall.Firewall
 import xyz.serenitty.silo.backup.Sharing
 import xyz.serenitty.silo.backup.passwordStrength
 import xyz.serenitty.silo.backup.readAtMost
@@ -307,11 +308,13 @@ internal class BackupState(application: Application, private val workService: IS
         val answer = CompletableDeferred<Int>()
         val reply = object : InstallReply() {
             override fun onResult(result: Int) {
+                // The backup can list the app as blocked. Also after the user stopped waiting.
+                if (result == Activity.RESULT_OK) Firewall.afterInstall(context, workService)
                 answer.complete(result)
             }
         }
         return try {
-            workService.installApp(app, reply)
+            workService.installApp(app, reply, false)
             reply.watch(workService.asBinder())
             withTimeoutOrNull(CLONE_TIMEOUT_MS) {
                 select {

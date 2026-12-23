@@ -45,7 +45,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -150,7 +154,14 @@ fun AppList(
         }
     }
     list.menu?.let { AppMenuSheet(list, it, hazeState, onOpenPermissions) }
+    list.cloneChoice?.let { apps ->
+        InstallChoiceDialog(hazeState,
+            if (apps.size == 1) stringResource(R.string.install_in_work_title, apps[0].displayLabel)
+            else pluralStringResource(R.plurals.install_in_work_title, apps.size, apps.size),
+            onDismiss = { list.cloneChoice = null }) { allowed -> list.startClone(apps, !allowed) }
+    }
     list.copyWarning?.let { app ->
+        var allowed by remember(app) { mutableStateOf(true) }
         SiloDialog(
             hazeState,
             title = stringResource(R.string.copy_confirm_title, app.displayLabel),
@@ -158,7 +169,8 @@ fun AppList(
             dismissLabel = stringResource(R.string.cancel),
             onDismiss = { list.copyWarning = null },
             confirmLabel = stringResource(R.string.copy_confirm),
-            onConfirm = { list.copy(app) },
+            onConfirm = { list.copy(app, !allowed) },
+            controls = { if (list.work && list.choosesNetwork) AllowNetworkCheckbox(allowed) { allowed = it } },
         )
     }
     list.restartFreezeWarning?.let { app ->
@@ -183,6 +195,22 @@ fun AppList(
             onConfirm = { list.cloneAnyway(apps) },
         )
     }
+}
+
+/** Asks before an app comes to Work, with the choice whether it gets network access. */
+@Composable
+fun InstallChoiceDialog(hazeState: HazeState, title: String, onDismiss: () -> Unit, onInstall: (allowNetwork: Boolean) -> Unit) {
+    var allowed by remember { mutableStateOf(true) }
+    SiloDialog(
+        hazeState,
+        title = title,
+        text = textResource(R.string.install_in_work_text),
+        dismissLabel = stringResource(R.string.cancel),
+        onDismiss = onDismiss,
+        confirmLabel = stringResource(R.string.install),
+        onConfirm = { onInstall(allowed) },
+        controls = { AllowNetworkCheckbox(allowed) { allowed = it } },
+    )
 }
 
 @Composable
