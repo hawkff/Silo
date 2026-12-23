@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
+import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -67,48 +68,60 @@ class HelperProvider : ContentProvider() {
     private fun apply(block: IntArray, allow: IntArray): IntArray {
         val context = requireContext()
         val (key, certificate) = identity()
-        fun connect(timeoutMillis: Long) = onDebuggingPort(timeoutMillis) { port ->
-            AdbConnection(LOOPBACK, port, key, certificate).also {
-                try {
-                    it.connect(3_000)
-                } catch (e: Exception) {
-                    it.close()
-                    throw e
-                }
+        var ran = false
+        fun attempt(timeoutMillis: Long) = onDebuggingPort(timeoutMillis) { port ->
+            AdbConnection(LOOPBACK, port, key, certificate).use {
+                it.connect(3_000)
+                ran = true
+                run(it, block, allow)
             }
         }
         // Also if Android ended the helper last time before it could turn debugging off again.
         val marker = File(context.noBackupFilesDir, "debugging_on")
         var turnedOn = marker.exists()
         try {
-            val connection = if (context.checkSelfPermission(WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) connect(10_000)
-            else try {
+            if (context.checkSelfPermission(WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) return attempt(10_000)
+            try {
                 // Some phones tell apps that debugging is off when it's on, so this tries instead of asking.
-                connect(0)
-            } catch (_: DebuggingOffException) {
+                return attempt(0)
+            } catch (e: CommandFailedException) {
+                throw e
+            } catch (e: Exception) {
+                // Debugging is on, and stays on, if Android itself refused the key.
+                if (e is NotPairedException && isDebuggingOn()) throw e
                 marker.createNewFile()
                 turnedOn = true
                 Settings.Global.putInt(context.contentResolver, ADB_WIFI, 1)
-                connect(10_000)
+                return attempt(10_000)
             }
-            // Another app could listen on such a port and claim success. It can't write this setting, so its answer counts
-            // for nothing.
-            val token = UUID.randomUUID().toString()
-            connection.use {
-                it.shell("pm grant ${context.packageName} $WRITE_SECURE_SETTINGS; " +
-                    "R=\$(CLASSPATH=${context.packageCodePath} app_process /system/bin ${FirewallCommand::class.java.name} " +
-                    "block=${block.joinToString(",")} allow=${allow.joinToString(",")} 2>&1 | tail -n 1); " +
-                    "settings put global $ANSWER \"$token \$R\"", 20_000)
-            }
-            val answer = Settings.Global.getString(context.contentResolver, ANSWER).orEmpty()
-            Settings.Global.putString(context.contentResolver, ANSWER, null)
-            if (!answer.startsWith("$token ")) throw IOException("The shell user didn't answer")
-            val blocked = answer.substringAfter(' ')
-            if (!blocked.startsWith(FirewallCommand.BLOCKED)) throw IOException(blocked.takeLast(500))
-            return blocked.substringAfter('=').split(',').mapNotNull { it.trim().toIntOrNull() }.toIntArray()
+        } catch (e: CommandFailedException) {
+            throw e
+        } catch (e: Exception) {
+            // The other errors tell Silo that no rule has changed.
+            throw if (ran) IOException("The shell user didn't answer", e) else e
         } finally {
             if (turnedOn && Settings.Global.putInt(context.contentResolver, ADB_WIFI, 0)) marker.delete()
         }
+    }
+
+    /**
+     * Runs the command as the shell user. Another app could listen on a port in that range and claim success, so the
+     * answer comes through a setting that apps can't write.
+     */
+    private fun run(connection: AdbConnection, block: IntArray, allow: IntArray): IntArray {
+        val context = requireContext()
+        val token = UUID.randomUUID().toString()
+        connection.shell("pm grant --user ${Process.myUid() / PER_USER_RANGE} ${context.packageName} $WRITE_SECURE_SETTINGS; " +
+            "R=\$(CLASSPATH=${context.packageCodePath} app_process /system/bin ${FirewallCommand::class.java.name} " +
+            "block=${block.joinToString(",")} allow=${allow.joinToString(",")} 2>&1 | tail -n 1); " +
+            "settings put global $ANSWER \"$token \$R\"", 20_000)
+        val answer = Settings.Global.getString(context.contentResolver, ANSWER).orEmpty()
+        if (!answer.startsWith("$token ")) throw IOException("No answer")
+        // The token is new each time, so an answer that stays does no harm.
+        runCatching { Settings.Global.putString(context.contentResolver, ANSWER, null) }
+        val blocked = answer.substringAfter(' ')
+        if (!blocked.startsWith(FirewallCommand.BLOCKED)) throw CommandFailedException(blocked.takeLast(500))
+        return blocked.substringAfter('=').split(',').mapNotNull { it.trim().toIntOrNull() }.toIntArray()
     }
 
     /**
@@ -120,13 +133,16 @@ class HelperProvider : ContentProvider() {
         val end = SystemClock.elapsedRealtime() + timeoutMillis
         while (true) {
             var last: Exception? = null
-            var refused: NotPairedException? = null
+            // Counts only once every port has failed, since another app can listen on one and refuse.
+            var refused: Exception? = null
             // Linux's default range for ports that a program doesn't choose.
             for (port in IntStream.rangeClosed(32768, 60999).parallel().filter(::isTaken).toArray()) {
                 try {
                     return use(port)
-                } catch (e: WrongCodeException) {
+                } catch (e: CommandFailedException) {
                     throw e
+                } catch (e: WrongCodeException) {
+                    refused = e
                 } catch (e: NotPairedException) {
                     refused = e
                 } catch (e: Exception) {
@@ -140,6 +156,9 @@ class HelperProvider : ContentProvider() {
         }
     }
 
+    // False on a phone that hides it from apps.
+    private fun isDebuggingOn() = runCatching { Settings.Global.getInt(requireContext().contentResolver, ADB_WIFI, 0) }.getOrDefault(0) == 1
+
     // Doesn't connect, because other apps' ports are here too.
     private fun isTaken(port: Int) = try {
         ServerSocket(port, 1, InetAddress.getByName(LOOPBACK)).close()
@@ -149,6 +168,8 @@ class HelperProvider : ContentProvider() {
     }
 
     private class WrongCodeException(cause: Exception) : Exception("Wrong code", cause)
+
+    private class CommandFailedException(message: String) : Exception(message)
 
     private class DebuggingOffException(cause: Exception?) : Exception("Wireless debugging didn't answer", cause)
 
@@ -189,5 +210,6 @@ class HelperProvider : ContentProvider() {
         const val LOOPBACK = "127.0.0.1"
         const val ADB_WIFI = "adb_wifi_enabled"
         const val ANSWER = "silo_firewall_answer"
+        const val PER_USER_RANGE = 100_000
     }
 }

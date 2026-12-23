@@ -34,8 +34,10 @@ object WorkFirewall {
     private const val PER_USER_RANGE = 100_000
 
     // Readable before the first unlock.
+    // The receiver after a restart has a process of its own, so the others have to notice what it wrote.
+    @Suppress("DEPRECATION")
     private fun prefs(context: Context): SharedPreferences =
-        context.createDeviceProtectedStorageContext().getSharedPreferences("firewall", Context.MODE_PRIVATE)
+        context.createDeviceProtectedStorageContext().getSharedPreferences("firewall", Context.MODE_MULTI_PROCESS)
 
     private fun read(context: Context, key: String): Set<String> = prefs(context).getStringSet(key, null).orEmpty().toSet()
 
@@ -55,6 +57,13 @@ object WorkFirewall {
     fun uids(context: Context, packageNames: Collection<String>): IntArray =
         packageNames.mapNotNull { uid(context, it) }.distinct().toIntArray()
 
+    // Work's always-on VPN carries the other apps' traffic.
+    private fun staysOnline(context: Context, packageName: String) = isPartOfAndroid(context, packageName) || try {
+        WorkSecurity.alwaysOnVpnPackage(context) == packageName
+    } catch (e: SecurityException) {
+        false // Not the work profile's owner.
+    }
+
     /** Whether [packageName] shares its UID with the system, which has to stay online. Also for one not enabled in Work yet. */
     fun isPartOfAndroid(context: Context, packageName: String): Boolean = try {
         context.packageManager.getApplicationInfo(packageName, PackageManager.MATCH_UNINSTALLED_PACKAGES).uid % PER_USER_RANGE <
@@ -63,10 +72,10 @@ object WorkFirewall {
         false
     }
 
-    /** Saved on disk before it returns true. Leaves out parts of Android. An app that leaves the list is free again. */
+    /** Saved on disk before it returns true. Leaves out what has to stay online. An app that leaves the list is free again. */
     @Synchronized
-    fun setPackages(context: Context, packages: Collection<String>): Boolean {
-        val allowed = packages.filterNotTo(HashSet()) { isPartOfAndroid(context, it) }
+    fun change(context: Context, added: Collection<String>, removed: Collection<String>): Boolean {
+        val allowed = (packages(context) + added - removed.toSet()).filterNotTo(HashSet()) { staysOnline(context, it) }
         noRestartSince(context)
         val saved = prefs(context).edit().putStringSet(KEY_PACKAGES, allowed)
             .putStringSet(KEY_HELD, held(context) intersect allowed).commit()
@@ -77,7 +86,7 @@ object WorkFirewall {
     /** Freezes a newly installed app until the firewall blocks it. */
     @Synchronized
     fun hold(context: Context, packageName: String) {
-        if (isPartOfAndroid(context, packageName)) return
+        if (staysOnline(context, packageName)) return
         noRestartSince(context)
         // On the list first, so the app is held even if Silo ends here.
         prefs(context).edit().putStringSet(KEY_PACKAGES, packages(context) + packageName)

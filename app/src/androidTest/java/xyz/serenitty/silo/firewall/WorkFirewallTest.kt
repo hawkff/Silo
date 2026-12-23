@@ -18,12 +18,12 @@ class WorkFirewallTest {
     @Before
     @After
     fun clear() {
-        WorkFirewall.setPackages(context, emptyList())
+        WorkFirewall.change(context, emptyList(), WorkFirewall.packages(context))
     }
 
     @Test
     fun partsOfAndroidAreLeftOut() {
-        assertTrue(WorkFirewall.setPackages(context, listOf(app, "android", "com.android.settings")))
+        assertTrue(WorkFirewall.change(context, listOf(app, "android", "com.android.settings"), emptyList()))
         assertEquals(setOf(app), WorkFirewall.packages(context))
         assertEquals(0, WorkFirewall.uids(context, listOf(app)).size)
         WorkFirewall.hold(context, "com.android.settings")
@@ -35,7 +35,7 @@ class WorkFirewallTest {
         WorkFirewall.hold(context, app)
         assertEquals(setOf(app), WorkFirewall.packages(context))
         assertEquals(setOf(app), WorkFirewall.held(context))
-        assertTrue(WorkFirewall.setPackages(context, emptyList()))
+        assertTrue(WorkFirewall.change(context, emptyList(), listOf(app)))
         assertEquals(emptySet<String>(), WorkFirewall.held(context))
 
         WorkFirewall.hold(context, context.packageName)
@@ -48,7 +48,7 @@ class WorkFirewallTest {
 
     @Test
     fun theListIsKeptWhereItCanBeReadBeforeTheFirstUnlock() {
-        assertTrue(WorkFirewall.setPackages(context, listOf(app)))
+        assertTrue(WorkFirewall.change(context, listOf(app), emptyList()))
         assertTrue(context.createDeviceProtectedStorageContext().dataDir.resolve("shared_prefs/firewall.xml").exists())
     }
 }

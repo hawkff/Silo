@@ -76,8 +76,10 @@ class RestartFreezeReceiver : BroadcastReceiver() {
         private const val NOTIFICATION_ID = 0x5e570
 
         // Readable before the first unlock.
+        // This receiver has a process of its own, so the others have to notice what it wrote.
+        @Suppress("DEPRECATION")
         private fun prefs(context: Context): SharedPreferences =
-            context.createDeviceProtectedStorageContext().getSharedPreferences("restart_freeze", Context.MODE_PRIVATE)
+            context.createDeviceProtectedStorageContext().getSharedPreferences("restart_freeze", Context.MODE_MULTI_PROCESS)
 
         private fun notifications(context: Context) = context.getSystemService(NotificationManager::class.java)!!
 
@@ -95,7 +97,12 @@ class RestartFreezeReceiver : BroadcastReceiver() {
         fun packages(context: Context): Set<String> = prefs(context).getStringSet(KEY_PACKAGES, null).orEmpty()
 
         /** Saved on disk before it returns true. Marking an app doesn't freeze it until the next restart. */
-        fun setPackages(context: Context, packages: Collection<String>): Boolean =
-            prefs(context).edit().putStringSet(KEY_PACKAGES, packages.toSet()).putInt(KEY_BOOT, bootCount(context)).commit()
+        fun setPackages(context: Context, packages: Collection<String>): Boolean {
+            val prefs = prefs(context)
+            val editor = prefs.edit().putStringSet(KEY_PACKAGES, packages.toSet())
+            // Once it has a value, only the receiver changes it: it may not have run since the restart yet.
+            if (!prefs.contains(KEY_BOOT)) editor.putInt(KEY_BOOT, bootCount(context))
+            return editor.commit()
+        }
     }
 }
