@@ -27,11 +27,8 @@ class RestartFreezeReceiver : BroadcastReceiver() {
         if (!Utility.isWorkProfileOwner(context)) return
         when (intent.action) {
             Intent.ACTION_LOCKED_BOOT_COMPLETED -> freeze(context)
-            // The apps the notification names; the list can have changed since.
-            ACTION_UNFREEZE -> {
-                Utility.unfreeze(context, intent.getStringArrayExtra(EXTRA_PACKAGES).orEmpty().toList())
-                notifications(context).cancel(NOTIFICATION_ID)
-            }
+            // The apps the notification names; the list can have changed since. This also clears the notification.
+            ACTION_UNFREEZE -> Utility.unfreeze(context, intent.getStringArrayExtra(EXTRA_PACKAGES).orEmpty().toList())
         }
     }
 
