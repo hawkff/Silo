@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.6
 
 - Firewall for Work apps, on Android 13 and later. Keep an app off Wi-Fi and
   mobile data without using the VPN slot. Set it up in More options > Firewall,
@@ -10,6 +10,8 @@
   it, the app stays frozen until the firewall blocks it.
 - Android forgets the firewall when the phone restarts. Silo keeps blocked apps
   frozen until you tap Turn on firewall in its notification.
+- Backups include the list of blocked apps.
+- Updated Haze, AndroidX Activity, Core and Fragment.
 
 ## 0.0.5
 

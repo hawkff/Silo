@@ -33,6 +33,7 @@ Silo is a fork of [Shelter](https://gitea.angry.im/PeterCxy/Shelter).
 - [Work profile security](#work-profile-security)
   - [Strict isolation](#strict-isolation)
 - [Block metered data](#block-metered-data)
+- [Firewall](#firewall)
 - [VPN](#vpn)
 - [Backups](#backups)
 - [Device owner mode](#device-owner-mode)
@@ -82,6 +83,7 @@ The table compares Silo with
 | Permission watcher | ✅ | ❌ | Partial, camera, microphone, SMS and location on refreeze |
 | [Block metered data](#block-metered-data) per app | ✅ Android 9+ | ❌ | ❌ |
 | Always-on VPN with lockdown for Work | ✅ | ❌ | ❌ |
+| [Firewall](#firewall) for work apps without a VPN | ✅ | ❌ | ❌ |
 | Web links across profiles | ✅ Both ways, opt-in, confirmed | Partial, Work to Personal, no switch | Partial, Work to Personal, no switch |
 | Work calendar allowlist | ✅ | ❌ | ❌ All personal apps allowed |
 | Encrypted settings export and automatic backups | ✅ | ❌ | ❌ |
@@ -149,7 +151,8 @@ A frozen app disappears from the launcher and can't run until you unfreeze it.
 
 ### After a restart
 
-Some firewalls that work without a VPN, such as
+Silo's own [firewall](#firewall) doesn't need this. Other firewalls that work
+without a VPN, such as
 [ShizuWall](https://github.com/AhmetCanArslan/ShizuWall), lose their rules when
 the phone restarts. Turn on **Keep frozen after restart** in the actions of each
 work app that you block with one. After a restart, Silo freezes those apps
@@ -241,6 +244,37 @@ If the switch is unavailable because a work app is frozen, unfreeze the
 affected app first. Android can drop a frozen app's data restriction when
 you change another app's rule.
 
+## Firewall
+
+On Android 13 and later, Silo can keep chosen work apps off Wi-Fi and mobile
+data. It uses Android's own firewall, so the VPN slot stays free.
+
+Set it up once in More options › Firewall:
+
+1. Install the helper. Silo has no internet permission, so this small app
+   connects to wireless debugging on your phone for it. Silo contains the helper
+   and signs it on your phone, so Play Protect may offer to scan it.
+2. Pair it with the phone. Android shows a code, and a notification from Silo
+   takes it.
+
+Then turn off **Allow network access** in a work app's actions. When you install
+an app in Work, Silo asks whether it gets network access. Without it, the app
+stays frozen until the firewall blocks it.
+
+Each change needs Wi-Fi for a moment. The helper turns wireless debugging on for
+it and off again afterwards.
+
+Android forgets the block when the phone restarts. Silo keeps blocked apps
+frozen until you tap **Turn on firewall** in its notification.
+
+- An app that Android lets run before the first unlock, such as an alarm clock,
+  may connect before Silo freezes it.
+- If an app store in Work installs a blocked app again while Silo is closed,
+  open Silo to block it.
+- A block also covers other apps that share the app's user ID.
+- Silo doesn't block personal apps, because it can't freeze them after a
+  restart.
+
 ## VPN
 
 Silo's work profile is a separate Android profile, and Android gives each
@@ -255,7 +289,8 @@ How it works:
   connect directly over Wi-Fi or mobile data.
 - Personal's "Block connections without VPN" switch doesn't stop work apps
   either.
-- Silo itself has no internet permission and makes no network connections.
+- Silo itself has no internet permission and makes no network connections. The
+  [firewall's](#firewall) optional helper connects only to your own phone.
 
 To send work apps through a VPN:
 
