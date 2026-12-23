@@ -2,13 +2,13 @@
 
 ## 0.0.5
 
-- **Important on Android 14 to 16:** a phone that lost power within about 10 seconds
-  after Silo unfroze an app could fail to start. Silo now has Android save the
-  change at once.
+- **Important on Android 14 to 16:** a phone that lost power within about 10
+  seconds after Silo unfroze an app could fail to start. Silo now has Android
+  save the change at once.
 - Touch and hold an app to select several. In Work, freeze, unfreeze or mark
   the selected apps with Auto freeze. In Personal, clone them to Work.
 - Make a separate copy, in an app's actions, installs a second app from it in
-  the same profile, with its own accounts and data. Make as many as you need.
+  the same profile, with its own accounts and data. You can make up to 36.
   Some apps, such as banking apps and games, don't work as copies. App stores
   don't update copies, so Silo has Update this copy for that.
 - Install split APKs into Work from an .apks, .xapk or .apkm file. Silo
@@ -23,6 +23,7 @@
   gets a number instead of failing.
 - File Shuttle lists folders of any size and reports missing access at once.
 - App lists sort names without regard to letter case.
+- The Auto freeze delay no longer changes when the phone's clock does.
 
 ## 0.0.4
 

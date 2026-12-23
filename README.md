@@ -26,7 +26,9 @@ Silo is a fork of [Shelter](https://gitea.angry.im/PeterCxy/Shelter).
 - [Updates](#updates)
 - [Features](#features)
 - [Apps in both profiles](#apps-in-both-profiles)
+  - [Separate copies](#separate-copies)
 - [Freezing](#freezing)
+  - [After a restart](#after-a-restart)
 - [Sharing between profiles](#sharing-between-profiles)
 - [Work profile security](#work-profile-security)
   - [Strict isolation](#strict-isolation)
@@ -63,6 +65,7 @@ The table compares Silo with
 | Feature | Silo | Shelter | Insular |
 | --- | :-: | :-: | :-: |
 | Clone apps into a work profile | ✅ | ✅ | ✅ |
+| [Separate copies of an app](#separate-copies) in one profile | ✅ | ❌ | ❌ |
 | Freeze and unfreeze work apps | ✅ | ✅ | ✅ |
 | Unfreeze-and-launch home screen shortcut | ✅ | ✅ | ✅ |
 | Freeze marked apps with one tap | ✅ | ✅ | ✅ |
@@ -98,13 +101,34 @@ and later, Silo uses `QUERY_ALL_PACKAGES` to find these services.
 
 - Clone an app to the other profile. Cloning installs the same package and
   doesn't copy the app's data.
-- Install an APK file into Work from the menu.
+- Touch and hold an app to select several. In Personal, clone them to Work. In
+  Work, freeze, unfreeze or mark them with Auto freeze.
+- Install an APK file into Work from the menu, or an .apks, .xapk or .apkm file
+  with split APKs. Silo doesn't install the extra data files (OBB) that some
+  .xapk files contain.
 - Launch, freeze, unfreeze or uninstall an app.
 - Let a work app show widgets in Personal. On Android 11 and later, you can
   also allow cross-profile interaction for it.
 - Set each runtime permission of a work app to Allow, Deny or Default.
   Android doesn't let Silo allow location, camera, microphone or body sensors
   in a work profile on a personal phone. You can still deny them.
+
+### Separate copies
+
+Cloning gives you one copy of an app in each profile. For more, tap an app and
+choose **Make a separate copy**. The copy is an app of its own in the same
+profile, with its own accounts and data. You can make up to 36 copies of an app.
+
+Silo gives a copy a new app ID and signs it with a key that stays on your phone.
+Some apps notice that:
+
+- Banking apps and games may not start or let you sign in.
+- Notifications and Google sign-in may not work.
+- Some services ban accounts that use changed apps.
+
+App stores don't update copies. After the original app updates, open the copy's
+actions and choose **Update this copy**. The copy keeps its data. If you
+uninstall Silo, you can't update its copies any more.
 
 ## Freezing
 
@@ -123,6 +147,18 @@ A frozen app disappears from the launcher and can't run until you unfreeze it.
 - Turn on "Freeze notification on launch" for a work app. When you open that
   app through Silo, a notification with a Freeze app button appears.
 
+### After a restart
+
+Some firewalls that work without a VPN, such as
+[ShizuWall](https://github.com/AhmetCanArslan/ShizuWall), lose their rules when
+the phone restarts. Turn on **Keep frozen after restart** in the actions of each
+work app that you block with one. After a restart, Silo freezes those apps
+before you first unlock the phone and shows a notification. Turn on your
+firewall, then tap **Unfreeze**.
+
+Silo can't see whether your firewall is on. An app that Android lets run before
+the first unlock, such as an alarm clock, may connect before Silo freezes it.
+
 ## Sharing between profiles
 
 Both file options start off.
@@ -130,8 +166,8 @@ Both file options start off.
 - "Pick files and photos across profiles" lets file and photo pickers reach
   the other profile's files. Turning it off removes Silo's picker routes. It
   leaves Android's own picker options and access an app already got.
-- File Shuttle lets you browse and copy files between profiles in the Files
-  app. When you turn it on, Silo asks for storage and overlay permissions in
+- File Shuttle lets you browse, copy and rename files between profiles in the
+  Files app. When you turn it on, Silo asks for storage and overlay permissions in
   both profiles. File Shuttle isn't available on Android 10 or on low-memory
   devices.
 
@@ -256,8 +292,8 @@ Things to know:
 
 ## Backups
 
-Silo exports its settings, the list of work apps and their Auto freeze and
-notification choices to a file. Export encrypts the file with your password
+Silo exports its settings, Work profile security, the list of work apps and
+their Auto freeze and notification choices to a file. Export encrypts the file with your password
 by default, using Argon2id and AES-256-GCM. You can export without encryption
 after a warning.
 
@@ -268,7 +304,8 @@ on the device. Silo can't recover a lost password.
 
 Silo blocks screenshots of backup password dialogs. Before you import a
 backup, Silo shows what it contains and what would change. You choose which
-settings can expand sharing between profiles. Strict isolation keeps its
+settings can expand sharing between profiles, change the always-on VPN or turn
+off protection in Work. Strict isolation keeps its
 sharing restrictions in place during import. Silo offers to clone missing
 work apps and doesn't install or remove apps without asking. Android's own
 app backup stays off for Silo.
