@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.IBinder
+import android.os.SystemClock
 import xyz.serenitty.silo.R
 import xyz.serenitty.silo.ui.DummyActivity
 import xyz.serenitty.silo.util.SettingsManager
@@ -38,8 +39,8 @@ class FreezeService : Service() {
 
             // Delay the work so that it can be canceled if the screen
             // gets unlocked before the delay passes
-            alarmManager.set(AlarmManager.RTC_WAKEUP,
-                System.currentTimeMillis() + SettingsManager.getInstance().autoFreezeDelay.toLong() * 1000,
+            alarmManager.set(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + SettingsManager.getInstance().autoFreezeDelay.toLong() * 1000,
                 null, freezeWork, null)
             if (!unlockReceiverRegistered) {
                 registerReceiver(unlockReceiver, IntentFilter(Intent.ACTION_SCREEN_ON))

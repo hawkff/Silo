@@ -27,6 +27,8 @@ class UriForwardProxyTest {
     fun sendingHandsTheDescriptorOverAndTheReceiverReadsItOnce() {
         val file = File(context.cacheDir, "kept.apk").apply { writeText("kept") }
         val sender = UriForwardProxy(context, Uri.fromFile(file))
+        // This source declares no size; the file has one.
+        assertEquals(4L, sender.size)
         val parcel = Parcel.obtain()
         val receiver = try {
             sender.writeToParcel(parcel, 0)
