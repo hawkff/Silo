@@ -307,10 +307,8 @@ class ShelterService : Service() {
 
         override fun getFirewallPackages(): List<String> = WorkFirewall.packages(workProfile()).sorted()
 
-        override fun setFirewallPackages(packages: List<String>): Boolean {
-            val vpn = WorkSecurity.alwaysOnVpnPackage(workProfile())
-            return WorkFirewall.setPackages(workProfile(), packages.filter { it != vpn })
-        }
+        override fun changeFirewallPackages(added: List<String>, removed: List<String>): Boolean =
+            WorkFirewall.change(workProfile(), added, removed)
 
         override fun getFirewallUids(packages: List<String>): IntArray = WorkFirewall.uids(workProfile(), packages)
 

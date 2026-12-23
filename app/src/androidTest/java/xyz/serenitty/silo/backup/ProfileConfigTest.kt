@@ -59,8 +59,8 @@ class ProfileConfigTest {
         override fun getFirewallUids(packages: MutableList<String>?) = IntArray(0)
         override fun releaseFirewallApps(uids: IntArray?) = true
         override fun getFirewallPackages(): MutableList<String> = firewall.toMutableList()
-        override fun setFirewallPackages(packages: MutableList<String>?): Boolean {
-            firewall = packages!!.toList()
+        override fun changeFirewallPackages(added: MutableList<String>?, removed: MutableList<String>?): Boolean {
+            firewall = firewall + added!! - removed!!.toSet()
             return true
         }
 

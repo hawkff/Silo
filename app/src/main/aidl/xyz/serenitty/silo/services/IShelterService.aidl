@@ -125,7 +125,7 @@ interface IShelterService {
     List<String> getFirewallPackages();
     // Whether the list is saved. Leaves out parts of Android itself and the always-on VPN. Unfreezes an app that leaves
     // the list if it waited for the firewall.
-    boolean setFirewallPackages(in List<String> packages);
+    boolean changeFirewallPackages(in List<String> added, in List<String> removed);
     // The UIDs of the ones among these apps that are installed.
     int[] getFirewallUids(in List<String> packages);
     // The listed apps that stay frozen until the firewall is on.

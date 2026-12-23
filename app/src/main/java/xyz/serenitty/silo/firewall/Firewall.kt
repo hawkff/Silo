@@ -36,6 +36,10 @@ object Firewall {
     const val HELPER_ASSET = "firewall-helper.apk"
     private val lock = Any()
 
+    // The install time of the helper whose signature was right.
+    @Volatile
+    private var trustedHelper = -1L
+
     /** Raised after each change, so an open screen reads the state again. */
     var changes by mutableIntStateOf(0)
         private set
@@ -53,15 +57,20 @@ object Firewall {
         FAILED(R.string.firewall_failed),
 
         /** The rules are set, but Android refused to unfreeze an app that waited for them. */
-        STILL_FROZEN(R.string.firewall_still_frozen);
+        STILL_FROZEN(R.string.firewall_still_frozen),
 
-        val on: Boolean get() = this == DONE || this == STILL_FROZEN
+        /** The app is free, but a failed change can have left its rule. */
+        RULE_LEFT(R.string.firewall_rule_left);
+
+        val on: Boolean get() = this == DONE || this == STILL_FROZEN || this == RULE_LEFT
     }
 
     /** Not just any app with its name, since the helper gets the pairing code. */
     fun isHelperInstalled(context: Context): Boolean = supported && try {
-        context.packageManager.getPackageInfo(HELPER, 0).longVersionCode >= BuildConfig.HELPER_VERSION
-            && AppCopier.signed(context, HELPER)
+        val helper = context.packageManager.getPackageInfo(HELPER, 0)
+        // The keystore is slow, and screens ask often.
+        if (helper.lastUpdateTime != trustedHelper && AppCopier.signed(context, HELPER)) trustedHelper = helper.lastUpdateTime
+        helper.lastUpdateTime == trustedHelper && helper.longVersionCode >= BuildConfig.HELPER_VERSION
     } catch (e: PackageManager.NameNotFoundException) {
         false
     }
@@ -78,10 +87,12 @@ object Firewall {
         activity.startActivity(intent)
     }
 
-    /** Whether a listed app isn't blocked now, or waits for that. Not on the main thread. */
+    /** Whether a listed app isn't blocked now or waits for that, or a rule may be left over. Not on the main thread. */
     fun isOff(work: IShelterService, context: Context): Boolean {
-        val set = savedRules(context)?.set.orEmpty()
-        return work.firewallHeld.isNotEmpty() || work.getFirewallUids(work.firewallPackages).any { it !in set }
+        val rules = savedRules(context)
+        val set = rules?.set.orEmpty()
+        return work.firewallHeld.isNotEmpty() || rules?.unsure?.isNotEmpty() == true ||
+            work.getFirewallUids(work.firewallPackages).any { it !in set }
     }
 
     /** Takes the network from [packageNames] or gives it back. Changes nothing if that fails. Not on the main thread. */
@@ -89,21 +100,23 @@ object Firewall {
         try {
             if (block) {
                 val added = packageNames - work.firewallPackages.toSet()
-                // Listed first, so a restart in between freezes them. Work can list other apps meanwhile.
-                if (!work.setFirewallPackages(work.firewallPackages + added)) return Result.FAILED
+                // Listed first, so a restart in between freezes them.
+                if (!work.changeFirewallPackages(added, emptyList())) return Result.FAILED
                 val result = if (work.firewallPackages.containsAll(packageNames)) turnOn(context, work) else Result.PROTECTED
-                if (!result.on) work.setFirewallPackages(work.firewallPackages - added.toSet())
+                if (!result.on) work.changeFirewallPackages(emptyList(), added)
                 return result
             }
-            val names = packageNames.toSet()
-            val wanted = work.getFirewallUids(work.firewallPackages - names).toSet()
-            val freed = work.getFirewallUids(packageNames.toList()).toSet() - wanted
+            val names = packageNames.toList()
+            val wanted = work.getFirewallUids(work.firewallPackages - names.toSet()).toSet()
+            val freed = work.getFirewallUids(names).toSet() - wanted
             val rules = savedRules(context)
             // Without a rule to remove, this needs no Wi-Fi.
-            val result = if (rules == null || freed.none { it in rules.set || it in rules.unsure }) Result.DONE
+            var result = if (rules == null || freed.none { it in rules.set || it in rules.unsure }) Result.DONE
                 else apply(context, work, wanted, freed)
+            // An app that still waits has to be free without Wi-Fi too. The next change removes a rule that is left.
+            if (!result.on && work.firewallHeld.containsAll(names)) result = Result.RULE_LEFT
             // Last, since it unfreezes the ones that waited.
-            if (result.on && !work.setFirewallPackages(work.firewallPackages - names)) return Result.FAILED
+            if (result.on && !work.changeFirewallPackages(emptyList(), names)) return Result.FAILED
             result
         } catch (e: Exception) {
             Log.w("Firewall", "Work did not answer", e)
@@ -130,7 +143,7 @@ object Firewall {
         val current = work.firewallPackages
         val added = packageNames - current.toSet()
         val removed = current - packageNames.toSet()
-        if (!work.setFirewallPackages(current + added)) return false
+        if (!work.changeFirewallPackages(added, emptyList())) return false
         val blocked = added.isEmpty() || turnOn(context, work).on
         val allowed = removed.isEmpty() || change(context, work, removed, block = false).on
         blocked && allowed && work.firewallPackages.containsAll(packageNames)
@@ -199,7 +212,9 @@ object Firewall {
 
     private fun call(context: Context, method: String, argument: String?, extras: Bundle): Pair<Result, Set<Int>> {
         val reply = try {
-            context.contentResolver.call(Uri.parse("content://$HELPER"), method, argument, extras)
+            // Unstable, or Android would end Silo along with the helper if that crashed.
+            context.contentResolver.acquireUnstableContentProviderClient(Uri.parse("content://$HELPER"))
+                ?.use { it.call(method, argument, extras) }
         } catch (e: Exception) {
             Log.w("Firewall", "The helper did not answer", e)
             null

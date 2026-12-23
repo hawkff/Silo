@@ -56,6 +56,9 @@ class MainActivity : AppCompatActivity() {
         if (it.resultCode == SettingsActivity.RESULT_WORK_DISCONNECTED) {
             reopenSettings = !isServiceAlive(connection?.workService)
         }
+        // An imported backup can list apps that aren't blocked yet.
+        firewallOffered = false
+        checkFirewall()
     }
 
     private lateinit var storage: LocalStorageManager

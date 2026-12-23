@@ -124,6 +124,7 @@
     <string name="firewall_is_on">The firewall is on.</string>
     <string name="firewall_blocked">No network access: %s</string>
     <string name="firewall_allowed">Network access allowed: %s</string>
+    <string name="firewall_rule_left">Unfrozen. If it stays offline, turn on the firewall again with Wi-Fi.</string>
     <string name="firewall_still_frozen">The firewall is on, but an app stayed frozen. Unfreeze it in Work.</string>
     <string name="firewall_not_set_up">Set up the firewall first: More options &gt; Firewall.</string>
     <string name="firewall_wrong_code">Wrong code. Check it and enter it again.</string>
