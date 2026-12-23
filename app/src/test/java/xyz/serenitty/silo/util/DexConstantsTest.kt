@@ -49,6 +49,15 @@ class DexConstantsTest {
     }
 
     @Test
+    fun aNameTooShortToReplaceIsRefused() {
+        val dex = dex("a", "x", "z")
+        DexConstants(setOf("x"), 2).run {
+            scan(dex)
+            assertThrows(IllegalStateException::class.java) { choose() }
+        }
+    }
+
+    @Test
     fun copiesDifferAndAnUpdateKeepsItsReplacement() {
         val strings = arrayOf("a", name, "z")
         assertNotEquals(replacement(dex(*strings), 2), replacement(dex(*strings), 3))

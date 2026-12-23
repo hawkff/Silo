@@ -39,7 +39,7 @@ internal class DexConstants(private val names: Set<String>, private val number: 
             val candidates = ALPHABET.map { name.dropLast(2) + it + last }.sortedByDescending { it in current }
             replacements[name] = candidates
                 .firstOrNull { candidate ->
-                    candidate != name && candidate !in names && candidate !in replacements.values && places.all { strings ->
+                    candidate.length == name.length && candidate != name && candidate !in names && candidate !in replacements.values && places.all { strings ->
                         strings.map { apply(replace(it, name, candidate) ?: it) }.zipWithNext().all { (a, b) -> a < b }
                     }
                 } ?: error("No replacement fits $name")
