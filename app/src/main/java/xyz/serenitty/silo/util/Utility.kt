@@ -478,7 +478,8 @@ object Utility {
         try {
             return packageNames.filterNot {
                 try {
-                    it !in held && policy.setApplicationHidden(admin, it, false)
+                    // Android also answers false for an app that isn't frozen.
+                    it !in held && (policy.setApplicationHidden(admin, it, false) || !policy.isApplicationHidden(admin, it))
                 } catch (e: RuntimeException) {
                     false
                 }
