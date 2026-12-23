@@ -2,14 +2,19 @@
 
 package xyz.serenitty.silo.util
 
+import android.content.ComponentName
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Process
 import android.os.UserHandle
 import androidx.test.InstrumentationRegistry
 import androidx.test.runner.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -54,6 +59,21 @@ class UtilityTest {
         assertFalse(Utility.hasProfileRoute(context, android.content.Intent(xyz.serenitty.silo.ui.DummyActivity.OPEN_LINK_IN_WORK)))
         assertFalse(Utility.hasProfileRoute(context,
             android.content.Intent(xyz.serenitty.silo.ui.DummyActivity.OPEN_LINK_IN_PERSONAL)))
+    }
+
+    @Test
+    fun savingThePackageStateChangesTheMarkerEachTimeAndNeverEnablesIt() {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+        val marker = ComponentName(context, "xyz.serenitty.silo.StateMarker")
+        val packages = context.packageManager
+        // Android saves only when the setting changes.
+        val settings = List(3) {
+            Utility.savePackageState(context)
+            packages.getComponentEnabledSetting(marker)
+        }
+        assertEquals(settings[0], settings[2])
+        assertNotEquals(settings[0], settings[1])
+        assertFalse(PackageManager.COMPONENT_ENABLED_STATE_ENABLED in settings)
     }
 
     private companion object {

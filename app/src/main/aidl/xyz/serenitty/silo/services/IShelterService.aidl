@@ -111,6 +111,11 @@ interface IShelterService {
     // Whether Android reports exactly these packages afterwards.
     boolean setCrossProfileCalendarPackages(in List<String> packages);
 
+    // Work apps that Silo freezes each time the device restarts.
+    List<String> getRestartFreezePackages();
+    // Whether the list is saved.
+    boolean setRestartFreezePackages(in List<String> packages);
+
     // Per-app Work policy on Android 9+. getAppPermissions reports the current value when available.
     boolean setMeteredDataBlocked(String packageName, boolean blocked);
 

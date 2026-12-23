@@ -52,6 +52,13 @@ class ProfileConfigTest {
         // Null lets every personal app read it.
         var calendar: List<String>? = emptyList()
 
+        var restartFreeze = listOf<String>()
+
+        override fun getRestartFreezePackages(): MutableList<String> = restartFreeze.toMutableList()
+        override fun setRestartFreezePackages(packages: MutableList<String>?): Boolean {
+            restartFreeze = packages!!.toList()
+            return true
+        }
         override fun getWorkSecurityRestrictions(): Int = restrictions
         override fun setWorkSecurityRestriction(restriction: Int, blocked: Boolean): Boolean {
             restrictions = if (blocked) restrictions or restriction else restrictions and restriction.inv()
@@ -250,6 +257,7 @@ class ProfileConfigTest {
             vpn = "org.example.newvpn"
             lockdown = true
             calendar = listOf("org.example.calendar")
+            restartFreeze = listOf("org.example.chat")
         }
         val payload = ProfileConfig(context, source).export()
         assertEquals(payload, BackupCodec.decode(BackupCodec.encodePlain(payload), null).payload)
@@ -267,6 +275,7 @@ class ProfileConfigTest {
         assertEquals(DevicePolicyManager.PERMISSION_POLICY_AUTO_DENY, work.policy)
         assertEquals(0, work.links)
         assertEquals(emptyList<String>(), work.calendar)
+        assertEquals(source.restartFreeze, work.restartFreeze)
         // Lockdown tightens the VPN that stays.
         assertEquals("org.example.oldvpn" to true, work.vpn to work.lockdown)
 

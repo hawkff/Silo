@@ -8,6 +8,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import xyz.serenitty.silo.receivers.ShelterDeviceAdminReceiver
+import xyz.serenitty.silo.util.Utility
 
 /**
  * Freezing apps on a fully managed device, where Silo is the device owner. Android keeps an app frozen across
@@ -41,7 +42,7 @@ internal class DeviceOwnerApps(private val context: Context) {
         if (frozen && !isFreezable(packageName, info.flags, context.packageName, keptPackages(listOf(packageName)))) {
             return false
         }
-        policy.setApplicationHidden(admin, packageName, frozen)
+        if (frozen) policy.setApplicationHidden(admin, packageName, true) else Utility.unfreeze(context, listOf(packageName))
         return policy.isApplicationHidden(admin, packageName) == frozen
     }
 

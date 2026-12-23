@@ -648,15 +648,11 @@ class DummyActivity : Activity() {
             finish()
             return
         }
-        val admin = ComponentName(this, ShelterDeviceAdminReceiver::class.java)
+        val linked = packages.orEmpty().filter(::isInstalledWorkApp)
+        Utility.unfreeze(this, linked + packageName)
         if (packages != null && packagesShouldFreeze != null) {
-            for (i in packages.indices) {
-                if (!isInstalledWorkApp(packages[i])) continue
-                policyManager.setApplicationHidden(admin, packages[i], false)
-                if (packagesShouldFreeze[i]) registerAppToFreeze(packages[i])
-            }
+            for (i in packages.indices) if (packagesShouldFreeze[i] && packages[i] in linked) registerAppToFreeze(packages[i])
         }
-        policyManager.setApplicationHidden(admin, packageName, false)
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
         if (launchIntent != null) {
             if (intent.getBooleanExtra(EXTRA_SHOULD_FREEZE, false)) registerAppToFreeze(packageName)

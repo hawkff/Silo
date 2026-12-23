@@ -150,6 +150,17 @@ fun AppList(
         }
     }
     list.menu?.let { AppMenuSheet(list, it, hazeState, onOpenPermissions) }
+    list.restartFreezeWarning?.let { app ->
+        SiloDialog(
+            hazeState,
+            title = stringResource(R.string.restart_freeze_confirm_title, app.displayLabel),
+            text = textResource(R.string.restart_freeze_confirm_text),
+            dismissLabel = stringResource(R.string.cancel),
+            onDismiss = { list.restartFreezeWarning = null },
+            confirmLabel = stringResource(R.string.always_on_vpn_confirm),
+            onConfirm = { list.setRestartFreeze(app, true) },
+        )
+    }
     list.miuiCloneWarning?.let { apps ->
         SiloDialog(
             hazeState,

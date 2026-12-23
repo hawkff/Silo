@@ -19,6 +19,7 @@ import androidx.core.graphics.drawable.toBitmap
 import xyz.serenitty.silo.R
 import xyz.serenitty.silo.ShelterApplication
 import xyz.serenitty.silo.receivers.RefreezeNotificationReceiver
+import xyz.serenitty.silo.receivers.RestartFreezeReceiver
 import xyz.serenitty.silo.receivers.ShelterDeviceAdminReceiver
 import xyz.serenitty.silo.ui.DummyActivity
 import xyz.serenitty.silo.util.ApplicationInfoWrapper
@@ -137,7 +138,7 @@ class ShelterService : Service() {
                 // We can only enable system apps in our own profile
                 policyManager.enableSystemApp(adminComponent, app.packageName)
                 // Also set the hidden state to false.
-                policyManager.setApplicationHidden(adminComponent, app.packageName, false)
+                Utility.unfreeze(this@ShelterService, listOf(app.packageName))
                 callback.callback(Activity.RESULT_OK)
             } else {
                 callback.callback(RESULT_CANNOT_INSTALL_SYSTEM_APP)
@@ -184,23 +185,14 @@ class ShelterService : Service() {
 
         override fun unfreezeApp(app: ApplicationInfoWrapper): Boolean {
             require(isProfileOwner) { "Cannot unfreeze app without being profile owner" }
-            return policyManager.setApplicationHidden(adminComponent, app.packageName, false)
+            return Utility.unfreeze(this@ShelterService, listOf(app.packageName)).isEmpty()
         }
 
         override fun unfreezeAllApps(): IntArray {
             require(isProfileOwner) { "Cannot unfreeze apps without being profile owner" }
-            var unfrozen = 0
-            var refused = 0
-            for (info in installedApps()) {
-                if (!isHidden(info.packageName)) continue
-                val done = try {
-                    policyManager.setApplicationHidden(adminComponent, info.packageName, false)
-                } catch (e: RuntimeException) {
-                    false
-                }
-                if (done) unfrozen++ else refused++
-            }
-            return intArrayOf(unfrozen, refused)
+            val frozen = installedApps().map { it.packageName }.filter(::isHidden).toList()
+            val refused = Utility.unfreeze(this@ShelterService, frozen).size
+            return intArrayOf(frozen.size - refused, refused)
         }
 
         override fun hasUsageStatsPermission(): Boolean = Utility.checkUsageStatsPermission(this@ShelterService)
@@ -283,6 +275,11 @@ class ShelterService : Service() {
 
         override fun setMeteredDataBlocked(packageName: String, blocked: Boolean): Boolean =
             WorkSecurity.setMeteredDataBlocked(workProfile(), packageName, blocked)
+
+        override fun getRestartFreezePackages(): List<String> = RestartFreezeReceiver.packages(workProfile()).sorted()
+
+        override fun setRestartFreezePackages(packages: List<String>): Boolean =
+            RestartFreezeReceiver.setPackages(workProfile(), packages)
 
         override fun getAppPermissions(packageName: String): Bundle? =
             WorkSecurity.appPermissions(workProfile(), packageName)
