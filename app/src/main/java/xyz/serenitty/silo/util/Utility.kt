@@ -456,7 +456,7 @@ object Utility {
 
     /**
      * Unfreezes [packageNames] and returns the ones Android refused. Android saves the policy at once, but the apps'
-     * state up to 10 seconds later. If the phone loses power in between, Android 14 finds the two at odds and crashes
+     * state up to 10 seconds later. If the phone loses power in between, Android 14 to 16 find the two at odds and crash
      * each time it starts, so this saves the state right away. Every unfreeze must go through here.
      */
     fun unfreeze(context: Context, packageNames: Collection<String>): List<String> {

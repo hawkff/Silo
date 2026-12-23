@@ -2,7 +2,7 @@
 
 ## 0.0.5
 
-- **Important on Android 14:** a phone that lost power within about 10 seconds
+- **Important on Android 14 to 16:** a phone that lost power within about 10 seconds
   after Silo unfroze an app could fail to start. Silo now has Android save the
   change at once.
 - Touch and hold an app to select several. In Work, freeze, unfreeze or mark
