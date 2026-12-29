@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.0.7
+
+- Turn on Liquid glass in More options > Appearance for frosted bars on
+  Android 12 and later. Android 13 adds a lens around the profile switcher.
+  Battery saver and disabled animations turn off blur.
+- The profile indicator follows your swipe between Personal and Work. At
+  large text sizes, the labels move below the icons. The indicator adapts
+  to high-contrast Material You colors to keep both labels readable.
+- App names stand out from package IDs. The toolbar and profile tabs have
+  new outline icons. Look for the snowflake to freeze marked apps.
+- Silo skips background capture when the bars are opaque and updates app
+  icons individually as they load.
+
 ## 0.0.6
 
 - Firewall for Work apps, on Android 13 and later. Keep an app off Wi-Fi and
