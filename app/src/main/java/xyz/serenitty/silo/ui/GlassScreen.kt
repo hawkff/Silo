@@ -2,6 +2,8 @@
 
 package xyz.serenitty.silo.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -22,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -33,13 +36,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import dev.chrisbanes.haze.rememberHazeState
 import xyz.serenitty.silo.R
 import xyz.serenitty.silo.ui.theme.AppearanceSettings
 import xyz.serenitty.silo.ui.theme.GlassSurface
@@ -47,8 +49,8 @@ import xyz.serenitty.silo.ui.theme.fallbackAlpha
 import xyz.serenitty.silo.ui.theme.glassBarColors
 import xyz.serenitty.silo.ui.theme.glassSource
 import xyz.serenitty.silo.ui.theme.glassTextFloor
-import xyz.serenitty.silo.ui.theme.glassTint
-import xyz.serenitty.silo.ui.theme.rememberFullGlassAvailable
+import xyz.serenitty.silo.ui.theme.LocalGlassBlurAvailable
+import xyz.serenitty.silo.ui.theme.rememberGlassBackdrop
 import kotlin.math.roundToInt
 
 // The preview stays in view only when at least this much room is left for the controls below it.
@@ -59,15 +61,9 @@ private val PREVIEW_MARGIN = 16.dp
 @Composable
 fun GlassScreen(onBack: () -> Unit) {
     val settings = AppearanceSettings.get(LocalContext.current)
-    val hazeState = rememberHazeState()
-    val fullGlass = rememberFullGlassAvailable()
-    AppearanceScaffold(R.string.glass, hazeState, onBack) { padding ->
-        BoxWithConstraints(
-            Modifier
-                .fillMaxSize()
-                .glassSource(hazeState, MaterialTheme.colorScheme.background)
-                .padding(padding)
-        ) {
+    val fullGlass = LocalGlassBlurAvailable.current
+    AppearanceScaffold(R.string.glass, onBack, scrollUnderBar = false) { padding ->
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             // A short window scrolls the preview away with the controls rather than squeezing its bars together.
             val sticky = maxHeight >= PREVIEW_HEIGHT + PREVIEW_MARGIN * 2 + MIN_CONTROLS_HEIGHT
             Column {
@@ -90,8 +86,8 @@ private fun LazyListScope.glassControls(settings: AppearanceSettings, blurred: B
     item {
         if (blurred) {
             val colors = MaterialTheme.colorScheme
-            val tint = glassTint(settings, colors)
-            val floor = remember(colors, tint) { glassTextFloor(colors, tint) }
+            val tinted = settings.glassTint
+            val floor = remember(colors, tinted) { glassTextFloor(colors, tinted) }
             SliderRow(R.string.glass_opacity, R.string.value_percent, settings.glassOpacity.coerceAtLeast(floor),
                 floor..AppearanceSettings.GLASS_OPACITY_RANGE.last) { settings.glassOpacity = it }
         } else {
@@ -122,8 +118,9 @@ private fun LazyListScope.glassControls(settings: AppearanceSettings, blurred: B
 @Composable
 private fun GlassPreview() {
     val colors = MaterialTheme.colorScheme
-    val hazeState = rememberHazeState()
+    val backdrop = rememberGlassBackdrop()
     var workTab by remember { mutableStateOf(false) }
+    val progress by animateFloatAsState(if (workTab) 1f else 0f, tween(260), label = "Profile preview")
     val description = stringResource(R.string.glass_preview)
     val shape = RoundedCornerShape(24.dp)
     // Labelled but not cleared, so TalkBack can still scroll the rows and switch tabs.
@@ -138,30 +135,34 @@ private fun GlassPreview() {
     ) {
         // Rows start under the bar so the blur has content to work on before any scrolling.
         LazyColumn(
-            Modifier.fillMaxSize().glassSource(hazeState, colors.background),
+            Modifier.fillMaxSize().glassSource(backdrop, colors.background),
             contentPadding = PaddingValues(top = 32.dp, bottom = 80.dp),
         ) {
-            items(12) { row ->
-                val accent = listOf(colors.primary, colors.tertiary, colors.secondary, colors.error)[row % 4]
-                SampleAppRow(accent, nameWidth = listOf(0.55f, 0.4f, 0.7f, 0.5f, 0.35f)[row % 5])
-            }
+            items(12) { row -> SampleAppRow(row) }
         }
-        GlassSurface(hazeState, BarShape) {
+        GlassSurface(backdrop) {
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
                 colors = glassBarColors(),
                 windowInsets = WindowInsets(0),
             )
         }
-        ProfileBar(hazeState, workTab, onSelect = { workTab = it }, modifier = Modifier.align(Alignment.BottomCenter))
+        ProfileBar(backdrop, workTab, { progress }, { workTab = it }, Modifier.align(Alignment.BottomCenter))
     }
 }
 
 @Composable
-private fun SampleAppRow(accent: Color, nameWidth: Float) {
+private fun SampleAppRow(row: Int) {
     val colors = MaterialTheme.colorScheme
+    val nameWidth = 0.35f + (row * 3 % 5) * 0.08f
+    val (icon, accent, ink) = when (row % 4) {
+        0 -> Triple(R.drawable.ic_home, colors.primary, colors.onPrimary)
+        1 -> Triple(R.drawable.ic_freeze_all_24dp, colors.tertiary, colors.onTertiary)
+        2 -> Triple(R.drawable.ic_work, colors.secondary, colors.onSecondary)
+        else -> Triple(R.drawable.ic_settings_tinted_24dp, colors.error, colors.onError)
+    }
     Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(accent))
+        Icon(painterResource(icon), null, Modifier.size(40.dp).background(accent, CircleShape).padding(9.dp), tint = ink)
         Spacer(Modifier.width(16.dp))
         Column {
             Box(Modifier.fillMaxWidth(nameWidth).height(12.dp).clip(CircleShape).background(colors.onSurface))

@@ -43,7 +43,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
-import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -51,6 +50,7 @@ import xyz.serenitty.silo.R
 import xyz.serenitty.silo.ui.theme.GlassSurface
 import xyz.serenitty.silo.ui.theme.glassSource
 import xyz.serenitty.silo.ui.theme.glassBarColors
+import xyz.serenitty.silo.ui.theme.rememberGlassBackdrop
 import xyz.serenitty.silo.ui.theme.SiloTheme
 import xyz.serenitty.silo.ui.theme.applyAppearance
 
@@ -148,13 +148,13 @@ class DeviceOwnerActivity : AppCompatActivity() {
 
     @Composable
     private fun DeviceOwnerScreen() {
-        val hazeState = rememberHazeState()
+        val backdrop = rememberGlassBackdrop()
         val colors = MaterialTheme.colorScheme
         val restricted = restricted
         val apps = apps
         Scaffold(
             topBar = {
-                GlassSurface(hazeState, BarShape) {
+                GlassSurface(backdrop) {
                     TopAppBar(
                         title = { Text(stringResource(R.string.device_owner_title)) },
                         colors = glassBarColors(),
@@ -165,7 +165,7 @@ class DeviceOwnerActivity : AppCompatActivity() {
             LazyColumn(
                 Modifier
                     .fillMaxSize()
-                    .glassSource(hazeState, colors.background),
+                    .glassSource(backdrop, colors.background),
                 contentPadding = padding,
             ) {
                 item {
@@ -228,7 +228,6 @@ class DeviceOwnerActivity : AppCompatActivity() {
         pendingChange?.let { restrict ->
             val action = stringResource(if (restrict) R.string.device_owner_usb_restrict else R.string.device_owner_usb_clear)
             SiloDialog(
-                hazeState,
                 title = action,
                 text = AnnotatedString(stringResource(
                     if (restrict) R.string.device_owner_usb_confirm_restrict else R.string.device_owner_usb_confirm_clear)),

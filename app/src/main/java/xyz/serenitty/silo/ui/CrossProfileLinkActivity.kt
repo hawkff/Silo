@@ -9,7 +9,6 @@ import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import dev.chrisbanes.haze.rememberHazeState
 import xyz.serenitty.silo.R
 import xyz.serenitty.silo.ui.theme.SiloTheme
 import xyz.serenitty.silo.ui.theme.applyAppearance
@@ -34,7 +33,6 @@ class CrossProfileLinkActivity : AppCompatActivity() {
         setContent {
             SiloTheme {
                 SiloDialog(
-                    rememberHazeState(),
                     title = stringResource(
                         if (toWork) R.string.open_link_in_work_title else R.string.open_link_in_personal_title, link.host!!),
                     text = AnnotatedString(stringResource(

@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 
@@ -28,7 +29,10 @@ fun SiloTheme(content: @Composable () -> Unit) {
     val colorScheme = remember(context, dark, palette, pureBlack, blend) {
         colorScheme(context, palette, dark, pureBlack, blend)
     }
-    MaterialTheme(colorScheme = colorScheme, content = content)
+    val blurAvailable = settings.glassEnabled && rememberGlassBlurAvailable()
+    CompositionLocalProvider(LocalGlassBlurAvailable provides blurAvailable) {
+        MaterialTheme(colorScheme = colorScheme, content = content)
+    }
 }
 
 fun colorScheme(context: Context, palette: Palette, dark: Boolean, pureBlack: Boolean, blend: Boolean): ColorScheme {

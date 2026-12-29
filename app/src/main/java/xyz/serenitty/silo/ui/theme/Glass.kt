@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
@@ -20,13 +21,18 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -36,88 +42,108 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
-import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.glass.GlassStyle
-import dev.chrisbanes.haze.glass.OpticalSizeValue
-import dev.chrisbanes.haze.glass.hazeGlass
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.highlight.Highlight
 
-/**
- * A surface drawn with the glass settings over content marked with `hazeSource(hazeState)`.
- * Without glass it is an opaque container. Without blur support, battery saver or animations,
- * it is a translucent tinted fill with a rim. Its content draws in onSurface.
- *
- * @param ownWindow For dialogs and sheets. Haze can't sample content in another window, and a translucent fill
- *   would show the content behind sharp, so these are always the opaque container.
- */
+internal val LocalGlassBlurAvailable = compositionLocalOf { false }
+
+/** One recording per scrolling scene. A null backdrop skips recording altogether. */
 @Composable
-fun GlassSurface(
-    hazeState: HazeState,
+fun rememberGlassBackdrop(): LayerBackdrop? {
+    val settings = AppearanceSettings.get(LocalContext.current)
+    if (!LocalGlassBlurAvailable.current) return null
+    val needsCapture by remember(settings) {
+        derivedStateOf { settings.glassBlur > 0 && settings.glassOpacity < 100 }
+    }
+    return if (needsCapture) rememberLayerBackdrop() else null
+}
+
+fun Modifier.glassSource(backdrop: LayerBackdrop?, color: Color): Modifier =
+    (if (backdrop == null) this else layerBackdrop(backdrop)).background(color)
+
+/** Sheets and dialogs have separate windows. Keep the underlying app list out of them. */
+@Composable
+fun DialogSurface(
     shape: RoundedCornerShape,
     modifier: Modifier = Modifier,
-    ownWindow: Boolean = false,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
+        Box(modifier.background(colors.surfaceContainer, shape), content = content)
+    }
+}
+
+@Composable
+fun GlassSurface(
+    backdrop: LayerBackdrop?,
+    modifier: Modifier = Modifier,
+    floating: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val settings = AppearanceSettings.get(LocalContext.current)
     val colors = MaterialTheme.colorScheme
-    val fullGlass = rememberFullGlassAvailable()
-    val glass = if (!settings.glassEnabled || ownWindow) {
-        Modifier.background(colors.surfaceContainer, shape)
+    val shape = if (floating) CircleShape else RectangleShape
+    val surface = if (floating) modifier.shadow(3.dp, shape, clip = false) else modifier
+    val glass = if (!settings.glassEnabled) {
+        surface.background(colors.surfaceContainer, shape)
     } else {
-        val opacity = settings.glassOpacity / 100f
         val rim = settings.glassRim / 100f
-        val tint = glassTint(settings, colors)
-        val floor = remember(colors, tint) { glassTextFloor(colors, tint) }
-        // Without blur, real glass would show sharp content under a tint meant for blurred content.
-        val realGlass = fullGlass && settings.glassBlur > 0
-        val fallback = fallbackFill(tint, colors, settings.glassOpacity)
-        if (realGlass) {
-            // Real glass carries only onSurface text and keeps the user's opacity down to this theme's floor.
-            val alpha = maxOf(opacity, floor / 100f)
-            val base = readableFill(tint, colors.surface, listOf(colors.onSurface), alpha, BLURRED_BACKDROPS)
-            val blur = settings.glassBlur.dp
-            val style = remember(shape, base, alpha, rim, blur, fallback) {
-                GlassStyle {
-                    shape(shape)
-                    optics { copy(blurRadius = OpticalSizeValue.Fixed(blur)) }
-                    specularIntensity(rim)
-                    // The rim setting is the only edge; drop the outline and band every style inherits from Regular.
-                    edgeOutline(Color.Transparent, 0.dp)
-                    rimHighlight(0f, 0.dp, 0f)
-                    // Haze can still skip blur after a shader failure or over its render budget; cover sharp content then.
-                    fallbackColor(fallback)
-                    tint(base.copy(alpha = alpha))
-                }
-            }
-            Modifier.hazeGlass(HazeInput.Sources(hazeState), style)
+        val tinted = settings.glassTint
+        val tint = if (tinted) colors.primary else colors.surface
+        val opacity = settings.glassOpacity
+        val edge = if (colors.surface.luminance() < 0.5f) Color.White else colors.outline
+        val fill = if (!LocalGlassBlurAvailable.current || settings.glassBlur == 0) {
+            remember(tint, colors, opacity) { fallbackFill(tint, colors, opacity) }
         } else {
-            val rimColor = if (colors.surface.luminance() < 0.5f) Color.White else colors.outline
-            Modifier
-                .background(fallback, shape)
-                .border(1.dp, rimColor.copy(alpha = rim), shape)
+            val floor = remember(colors, tinted) { glassTextFloor(colors, tinted) }
+            remember(tint, colors, opacity, floor) {
+                val alpha = maxOf(opacity, floor) / 100f
+                readableFill(tint, colors.surface, listOf(colors.onSurface), alpha).copy(alpha = alpha)
+            }
+        }
+        val plate = if (backdrop == null) {
+            val flat = surface.background(fill, shape)
+            if (floating) flat.border(1.dp, edge.copy(alpha = rim * 0.55f), shape) else flat
+        } else {
+            val radius = settings.glassBlur.dp
+            val glint = remember(rim) { Highlight(width = 1.dp, alpha = rim) }
+            surface.drawBackdrop(
+                backdrop = backdrop,
+                shape = { shape },
+                effects = {
+                    blur(radius.toPx())
+                    // Only the small floating capsule needs a lens. Kyant skips it before Android 13.
+                    if (floating) lens(14.dp.toPx(), 18.dp.toPx(), depthEffect = true)
+                },
+                highlight = if (floating && rim > 0f) ({ glint }) else null,
+                shadow = null,
+                // Content can be missing on the first frame, before the source has coordinates.
+                onDrawBehind = { drawRect(colors.surface) },
+                onDrawSurface = { drawRect(fill) },
+            )
+        }
+        if (floating || rim == 0f) plate else plate.drawWithContent {
+            drawContent()
+            val y = size.height - 0.5f
+            drawLine(edge.copy(alpha = rim * 0.45f), Offset(0f, y), Offset(size.width, y), 1f)
         }
     }
-    // Dialogs composed outside a Surface would otherwise draw unstyled text in the default black.
     CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
-        Box(modifier.then(glass), content = content)
+        Box(glass, content = content)
     }
 }
 
-/** The tint the glass settings ask for, before it is made readable. */
-fun glassTint(settings: AppearanceSettings, colors: ColorScheme): Color =
-    if (settings.glassTint) colors.primary else colors.surface
-
-/**
- * The lowest whole percent at which [ColorScheme.onSurface] meets WCAG AA on real glass tinted with [tint]
- * over [BLURRED_BACKDROPS]. Glass bars draw all text and icons in onSurface; see [glassBarColors].
- */
-fun glassTextFloor(scheme: ColorScheme, tint: Color): Int {
+/** Leave room for a visible accent even at the lowest opacity. */
+fun glassTextFloor(scheme: ColorScheme, tinted: Boolean): Int {
     val texts = listOf(scheme.onSurface)
-    return (0..100).firstOrNull { percent ->
-        val alpha = percent / 100f
-        isReadableGlass(readableFill(tint, scheme.surface, texts, alpha, BLURRED_BACKDROPS), texts, alpha, BLURRED_BACKDROPS)
-    } ?: 100
+    val base = if (tinted) lerp(scheme.surface, scheme.primary, 0.15f) else scheme.surface
+    return (0..100).firstOrNull { isReadableGlass(base, texts, it / 100f) } ?: 100
 }
 
 /** Top bar colors on glass: transparent, with every title and icon in onSurface. */
@@ -133,65 +159,43 @@ fun glassBarColors(): TopAppBarColors {
     )
 }
 
-/** What real glass shows behind its tint: blurred content, which averages toward mid tones. */
-internal val BLURRED_BACKDROPS = listOf(0.15f, 0.85f).map { luminance ->
-    Color(luminance, luminance, luminance, colorSpace = ColorSpaces.LinearSrgb).convert(ColorSpaces.Srgb)
-}
+// A blur over a solid patch of an app icon can still be pure black or white.
+private val BACKDROPS = listOf(Color.White, Color.Black)
 
-/** What the fallback fill covers: sharp content of any color. */
-internal val SHARP_BACKDROPS = listOf(Color.White, Color.Black)
-
-/** The fallback fill's lowest alpha, where the surface keeps text readable over [SHARP_BACKDROPS]; see PaletteTest. */
-internal const val FALLBACK_MIN_ALPHA = 0.91f
+internal const val FALLBACK_MIN_ALPHA = 0.97f
 
 /** The alpha the fallback fill draws at for a stored opacity percent: the user's range scaled above [FALLBACK_MIN_ALPHA]. */
 fun fallbackAlpha(opacityPercent: Int): Float = FALLBACK_MIN_ALPHA + (1f - FALLBACK_MIN_ALPHA) * opacityPercent / 100f
 
-/**
- * Glass without blur: [tint] made readable over [SHARP_BACKDROPS] at [fallbackAlpha]. Sharp content shows through,
- * so it is denser than real glass and checks both onSurface and onSurfaceVariant.
- */
+/** Without blur, keep a denser fill over the sharp content. */
 internal fun fallbackFill(tint: Color, scheme: ColorScheme, opacityPercent: Int): Color {
     val alpha = fallbackAlpha(opacityPercent)
     val texts = listOf(scheme.onSurface, scheme.onSurfaceVariant)
-    return readableFill(tint, scheme.surface, texts, alpha, SHARP_BACKDROPS).copy(alpha = alpha)
+    return readableFill(tint, scheme.surface, texts, alpha).copy(alpha = alpha)
 }
 
-/**
- * Moves [tint] toward [surface] until every [texts] color meets WCAG AA on the fill drawn at [alpha] over each
- * of [backdrops]. The surface itself passes at the minimum opacity for its backdrops.
- */
-internal fun readableFill(tint: Color, surface: Color, texts: List<Color>, alpha: Float, backdrops: List<Color>): Color {
+/** Move the tint toward the surface until all text meets WCAG AA. */
+internal fun readableFill(tint: Color, surface: Color, texts: List<Color>, alpha: Float): Color {
     var fraction = 0f
-    while (fraction < 1f && !isReadableGlass(lerp(tint, surface, fraction), texts, alpha, backdrops)) fraction += 0.05f
+    while (fraction < 1f && !isReadableGlass(lerp(tint, surface, fraction), texts, alpha)) fraction += 0.05f
     return lerp(tint, surface, fraction.coerceAtMost(1f))
 }
 
-internal fun isReadableGlass(fill: Color, texts: List<Color>, alpha: Float, backdrops: List<Color>): Boolean =
-    backdrops.all { behind ->
+private fun isReadableGlass(fill: Color, texts: List<Color>, alpha: Float): Boolean =
+    BACKDROPS.all { behind ->
         val composite = fill.copy(alpha = alpha).compositeOver(behind)
         texts.all { contrast(it, composite) >= 4.5f }
     }
 
-/**
- * Marks the content that glass surfaces blur, drawn over [color]. The color must be inside the source: glass
- * scales its tint by the alpha of what it samples, so over a transparent source it shows the sharp content beneath.
- */
-fun Modifier.glassSource(hazeState: HazeState, color: Color): Modifier = hazeSource(hazeState).background(color)
-
-/**
- * Whether glass really blurs. Haze draws glass with runtime shaders, which need Android 13 and a hardware
- * canvas; without them it draws sharp content under the tint. Battery saver and disabled animations also
- * turn blur off.
- */
+/** Android 12 supports hardware blur. Android 13 adds refraction. */
 internal fun glassBlurAvailable(sdkInt: Int, hardwareAccelerated: Boolean, powerSave: Boolean, animations: Boolean) =
-    sdkInt >= Build.VERSION_CODES.TIRAMISU && hardwareAccelerated && !powerSave && animations
+    sdkInt >= Build.VERSION_CODES.S && hardwareAccelerated && !powerSave && animations
 
 /** [glassBlurAvailable] for this window, updated when battery saver or the lifecycle changes. */
 @Composable
-fun rememberFullGlassAvailable(): Boolean {
+internal fun rememberGlassBlurAvailable(): Boolean {
     val hardwareAccelerated = LocalView.current.isHardwareAccelerated
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !hardwareAccelerated) return false
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !hardwareAccelerated) return false
     val context = LocalContext.current
     val power = remember(context) { context.getSystemService(PowerManager::class.java) }
     var powerSave by remember(power) { mutableStateOf(power.isPowerSaveMode) }

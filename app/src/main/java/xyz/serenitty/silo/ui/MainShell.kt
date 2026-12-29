@@ -10,25 +10,32 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -61,9 +68,15 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -74,21 +87,24 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.rememberHazeState
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import xyz.serenitty.silo.R
 import xyz.serenitty.silo.services.IShelterService
+import xyz.serenitty.silo.ui.theme.DialogSurface
 import xyz.serenitty.silo.ui.theme.GlassSurface
-import xyz.serenitty.silo.ui.theme.glassSource
-import xyz.serenitty.silo.ui.theme.glassBarColors
 import xyz.serenitty.silo.ui.theme.SiloTheme
+import xyz.serenitty.silo.ui.theme.glassBarColors
+import xyz.serenitty.silo.ui.theme.glassSource
+import xyz.serenitty.silo.ui.theme.rememberGlassBackdrop
 import xyz.serenitty.silo.util.ApplicationInfoWrapper
 
 /** Main screen state that MainActivity owns and the Compose shell observes. */
@@ -136,14 +152,16 @@ private data object GlassRoute
 @Serializable
 private data class AppPermissionsRoute(val packageName: String, val label: String)
 
-val BarShape = RoundedCornerShape(0.dp)
-private val PillShape = RoundedCornerShape(percent = 50)
-
 fun setMainShellContent(activity: MainActivity) {
     activity.setContent {
         SiloTheme {
             val navController = rememberNavController()
-            NavHost(navController, startDestination = AppsRoute) {
+            NavHost(
+                navController,
+                startDestination = AppsRoute,
+                enterTransition = { fadeIn(tween(180)) },
+                exitTransition = { fadeOut(tween(120)) },
+            ) {
                 composable<AppsRoute> {
                     AppsScreen(activity, onOpenAppearance = { navController.navigate(AppearanceRoute) },
                         onOpenFirewall = { navController.navigate(FirewallRoute) },
@@ -182,7 +200,7 @@ private fun AppsScreen(
 ) {
     val state = activity.shell
     val lists = listOf(activity.personalApps, activity.workApps)
-    val hazeState = rememberHazeState()
+    val backdrop = rememberGlassBackdrop()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var dialog by rememberSaveable { mutableStateOf<ShellDialog?>(null) }
@@ -194,7 +212,7 @@ private fun AppsScreen(
     BackHandler(selecting != null) { selecting?.cancelSelection() }
     Scaffold(
         topBar = {
-            GlassSurface(hazeState, BarShape) {
+            GlassSurface(backdrop) {
                 if (selecting != null) {
                     SelectionTopBar(selecting)
                 } else {
@@ -204,9 +222,17 @@ private fun AppsScreen(
         },
         bottomBar = {
             ProfileBar(
-                hazeState,
+                backdrop,
                 workTab = pager?.let { it.currentPage == 1 } ?: state.workTab,
-                onSelect = { work -> pager?.let { scope.launch { it.animateScrollToPage(if (work) 1 else 0) } } },
+                progress = {
+                    if (pager != null) pager.currentPage + pager.currentPageOffsetFraction
+                    else if (state.workTab) 1f else 0f
+                },
+                onSelect = { work ->
+                    if (pager != null) scope.launch {
+                        pager.animateScrollToPage(if (work) 1 else 0, animationSpec = tween(260))
+                    }
+                },
                 modifier = Modifier.navigationBarsPadding(),
             )
         },
@@ -215,7 +241,7 @@ private fun AppsScreen(
         Box(
             Modifier
                 .fillMaxSize()
-                .glassSource(hazeState, MaterialTheme.colorScheme.background)
+                .glassSource(backdrop, MaterialTheme.colorScheme.background)
         ) {
             if (pager == null) {
                 // Until the personal profile's service connects.
@@ -231,7 +257,6 @@ private fun AppsScreen(
                         settled = pager.settledPage == page,
                         contentPadding = padding,
                         snackbar = snackbar,
-                        hazeState = hazeState,
                         onOpenPermissions = onOpenPermissions,
                     )
                 }
@@ -239,11 +264,10 @@ private fun AppsScreen(
         }
     }
     if (state.apkChoice != null) {
-        InstallChoiceDialog(hazeState, stringResource(R.string.install_apk_in_work_title),
+        InstallChoiceDialog(stringResource(R.string.install_apk_in_work_title),
             onDismiss = { state.apkChoice = null }, onInstall = activity::installChosenApk)
     } else if (state.firewallOff) {
         SiloDialog(
-            hazeState,
             title = stringResource(R.string.firewall_off_title),
             text = textResource(R.string.firewall_off_text),
             dismissLabel = stringResource(R.string.firewall_later),
@@ -254,7 +278,6 @@ private fun AppsScreen(
     }
     when (dialog) {
         ShellDialog.SHOW_ALL_WARNING -> SiloDialog(
-            hazeState,
             title = null,
             text = AnnotatedString(stringResource(R.string.show_all_warning)),
             dismissLabel = stringResource(R.string.cancel),
@@ -266,7 +289,6 @@ private fun AppsScreen(
             },
         )
         ShellDialog.UNFREEZE_ALL -> SiloDialog(
-            hazeState,
             title = stringResource(R.string.unfreeze_all_title),
             text = AnnotatedString(stringResource(R.string.unfreeze_all_message)),
             dismissLabel = stringResource(R.string.cancel),
@@ -282,7 +304,6 @@ private fun AppsScreen(
                 if (dialog == ShellDialog.WORK_PROFILE_CONTROLS) activity.resolveWorkAppsIntent() else null
             }
             SiloDialog(
-                hazeState,
                 title = stringResource(R.string.work_profile_controls),
                 text = AnnotatedString(stringResource(R.string.work_profile_controls_directions)),
                 dismissLabel = stringResource(R.string.close),
@@ -446,50 +467,79 @@ private fun SelectionTopBar(list: AppListState) {
 }
 
 @Composable
-fun ProfileBar(hazeState: HazeState, workTab: Boolean, onSelect: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
-        GlassSurface(hazeState, PillShape) {
-            Row(Modifier.selectableGroup().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                ProfileTab(R.drawable.ic_home, R.string.tab_personal, !workTab) { onSelect(false) }
-                ProfileTab(R.drawable.ic_work, R.string.tab_work, workTab) { onSelect(true) }
+internal fun ProfileBar(
+    backdrop: LayerBackdrop?,
+    workTab: Boolean,
+    progress: () -> Float,
+    onSelect: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(
+        modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val stacked = maxWidth < 252.dp || LocalDensity.current.fontScale > 1.3f
+        GlassSurface(backdrop, Modifier.widthIn(max = 296.dp), floating = true) {
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup().padding(6.dp).drawWithCache {
+                    val fill = Brush.verticalGradient(listOf(colors.primaryContainer, colors.secondaryContainer))
+                    val radius = CornerRadius(size.height / 2)
+                    val half = size.width / 2
+                    onDrawBehind {
+                        // Stretch between stops without recomposing on every swipe frame.
+                        val fraction = progress().coerceIn(0f, 1f)
+                        val x = if (layoutDirection == LayoutDirection.Rtl) 1f - fraction else fraction
+                        val stretch = half * 0.32f * x * (1f - x)
+                        drawRoundRect(fill, Offset(x * half - stretch, 0f), Size(half + stretch * 2, size.height), radius)
+                    }
+                },
+            ) {
+                ProfileTab(Modifier.weight(1f), R.drawable.ic_home, R.string.tab_personal, !workTab, stacked) { onSelect(false) }
+                ProfileTab(Modifier.weight(1f), R.drawable.ic_work, R.string.tab_work, workTab, stacked) { onSelect(true) }
             }
         }
     }
 }
 
 @Composable
-private fun ProfileTab(@DrawableRes icon: Int, @StringRes label: Int, selected: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val content = if (selected) colors.onSecondaryContainer else colors.onSurface
-    Row(
-        Modifier
-            .clip(PillShape)
-            .background(if (selected) colors.secondaryContainer else Color.Transparent)
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(icon), contentDescription = null, tint = content)
-        Spacer(Modifier.width(8.dp))
-        // Weight marks the selected tab without relying on color.
+private fun ProfileTab(
+    modifier: Modifier,
+    @DrawableRes icon: Int,
+    @StringRes label: Int,
+    selected: Boolean,
+    stacked: Boolean,
+    onClick: () -> Unit,
+) {
+    val tab = modifier
+        .fillMaxHeight()
+        .clip(CircleShape)
+        .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+        .heightIn(min = 48.dp)
+        .padding(horizontal = 6.dp, vertical = 4.dp)
+    val content = @Composable {
+        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp))
         Text(
             stringResource(label),
-            color = content,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            maxLines = 1,
+            textAlign = TextAlign.Center,
         )
+    }
+    if (stacked) {
+        Column(tab, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) { content() }
+    } else {
+        Row(
+            tab,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { content() }
     }
 }
 
-/**
- * An alert dialog on a glass surface, with optional [controls] under the message. The message scrolls and the
- * buttons stack when space runs out.
- */
+/** An opaque dialog with optional controls below the message. */
 @Composable
 fun SiloDialog(
-    hazeState: HazeState,
     title: String?,
     text: AnnotatedString,
     dismissLabel: String,
@@ -499,7 +549,7 @@ fun SiloDialog(
     controls: @Composable () -> Unit = {},
 ) {
     BasicAlertDialog(onDismissRequest = onDismiss) {
-        GlassSurface(hazeState, RoundedCornerShape(28.dp), ownWindow = true) {
+        DialogSurface(RoundedCornerShape(28.dp)) {
             Column(Modifier.padding(24.dp)) {
                 if (title != null) {
                     Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)

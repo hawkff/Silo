@@ -67,7 +67,7 @@ class PaletteTest {
             val texts = listOf(c.onSurface, c.onSurfaceVariant)
             for (alpha in alphas) {
                 for (tint in listOf(c.primary, Color.White, Color.Black, c.surface)) {
-                    val fill = readableFill(tint, c.surface, texts, alpha, backdrops)
+                    val fill = readableFill(tint, c.surface, texts, alpha)
                     for (behind in backdrops) {
                         val composite = fill.copy(alpha = alpha).compositeOver(behind)
                         assertContrast("$name $kind $alpha $tint over $behind onSurface", c.onSurface, composite)
@@ -79,14 +79,15 @@ class PaletteTest {
     }
 
     @Test
-    fun barTextMeetsAaOverBlurredContentFromTheThemeFloor() {
+    fun barTextMeetsAaEvenWhenBlurCoversSolidBlackOrWhite() {
         for ((name, c) in fixedSchemes()) {
             val texts = listOf(c.onSurface)
             for (tint in listOf(c.primary, Color.White, Color.Black, c.surface)) {
-                val floor = glassTextFloor(c, tint)
+                val floor = glassTextFloor(c, tinted = tint == c.primary)
                 for (alpha in listOf(floor / 100f, 1f)) {
-                    val fill = readableFill(tint, c.surface, texts, alpha, BLURRED_BACKDROPS)
-                    for (behind in BLURRED_BACKDROPS) {
+                    val fill = readableFill(tint, c.surface, texts, alpha)
+                    if (tint == c.primary) assertNotEquals("$name visible accent", c.surface, fill)
+                    for (behind in listOf(Color.Black, Color.White)) {
                         assertContrast("$name floor $floor% at $alpha $tint over $behind onSurface", c.onSurface,
                             fill.copy(alpha = alpha).compositeOver(behind))
                     }
@@ -97,33 +98,21 @@ class PaletteTest {
 
     @Test
     fun fallbackGlassTextStaysReadableOverBlackAndWhite() =
-        assertGlassReadable("fallback", listOf(FALLBACK_MIN_ALPHA, 1f), SHARP_BACKDROPS)
+        assertGlassReadable("fallback", listOf(FALLBACK_MIN_ALPHA, 1f), listOf(Color.Black, Color.White))
 
     @Test
-    fun barTextStaysReadableWhenRealGlassDrawsWithoutBlur() {
-        // Haze's fallback draws the glass tint over the fallback color over sharp content.
+    fun profileLabelsStayReadableAsTheIndicatorSlidesUnderThem() {
         for ((name, c) in fixedSchemes()) {
-            for (tint in listOf(c.primary, Color.White, Color.Black, c.surface)) {
-                val floor = glassTextFloor(c, tint)
-                for (percent in 0..100 step 10) {
-                    val alpha = maxOf(percent, floor) / 100f
-                    val glass = readableFill(tint, c.surface, listOf(c.onSurface), alpha, BLURRED_BACKDROPS).copy(alpha = alpha)
-                    val fallback = fallbackFill(tint, c, percent)
-                    for (behind in SHARP_BACKDROPS) {
-                        assertContrast("$name $percent% $tint over $behind onSurface", c.onSurface,
-                            glass.compositeOver(fallback.compositeOver(behind)))
-                    }
-                }
-            }
+            assertContrast("$name selected top", c.onSurface, c.primaryContainer)
+            assertContrast("$name selected bottom", c.onSurface, c.secondaryContainer)
         }
     }
 
     @Test
-    fun glassBlursOnlyWithRuntimeShadersOnAHardwareCanvasWithoutBatterySaverAndWithAnimations() {
+    fun glassBlursWithHardwareRenderEffectsUnlessPowerOrMotionIsReduced() {
         assertTrue(glassBlurAvailable(33, hardwareAccelerated = true, powerSave = false, animations = true))
-        // Android 12 has RenderEffect blur but no runtime shaders, so Haze glass draws sharp content there.
-        assertFalse(glassBlurAvailable(32, hardwareAccelerated = true, powerSave = false, animations = true))
-        assertFalse(glassBlurAvailable(31, hardwareAccelerated = true, powerSave = false, animations = true))
+        assertTrue(glassBlurAvailable(31, hardwareAccelerated = true, powerSave = false, animations = true))
+        assertFalse(glassBlurAvailable(30, hardwareAccelerated = true, powerSave = false, animations = true))
         assertFalse(glassBlurAvailable(37, hardwareAccelerated = false, powerSave = false, animations = true))
         assertFalse(glassBlurAvailable(37, hardwareAccelerated = true, powerSave = true, animations = true))
         assertFalse(glassBlurAvailable(37, hardwareAccelerated = true, powerSave = false, animations = false))

@@ -39,9 +39,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
-import dev.chrisbanes.haze.rememberHazeState
 import xyz.serenitty.silo.R
-import xyz.serenitty.silo.ui.theme.glassSource
 
 // Shrinks to the option's width on narrow screens.
 private val ICON_SIZE = 96.dp
@@ -49,21 +47,18 @@ private val ICON_SIZE = 96.dp
 @Composable
 fun AppIconScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    val hazeState = rememberHazeState()
     var current by remember { mutableStateOf(LauncherIcon.current(context)) }
     var chosen by rememberSaveable { mutableStateOf(current) }
     var confirming by rememberSaveable { mutableStateOf(false) }
     val sizePx = with(LocalDensity.current) { ICON_SIZE.roundToPx() }
-    val colors = MaterialTheme.colorScheme
     // The system masks adaptive icons into the launcher's shape when they draw.
     val icons = remember(sizePx) {
         LauncherIcon.entries.associateWith { AppCompatResources.getDrawable(context, it.icon)!!.toImage(sizePx) }
     }
-    AppearanceScaffold(R.string.app_icon, hazeState, onBack) { padding ->
+    AppearanceScaffold(R.string.app_icon, onBack) { padding ->
         Column(
             Modifier
                 .fillMaxSize()
-                .glassSource(hazeState, colors.background)
                 .verticalScroll(rememberScrollState())
                 .padding(padding)
                 .padding(16.dp),
@@ -83,7 +78,6 @@ fun AppIconScreen(onBack: () -> Unit) {
     if (confirming) {
         // Android closes a task whose launcher alias gets disabled.
         SiloDialog(
-            hazeState,
             title = null,
             text = AnnotatedString(stringResource(R.string.app_icon_change)),
             dismissLabel = stringResource(R.string.cancel),

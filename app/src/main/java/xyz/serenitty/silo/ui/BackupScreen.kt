@@ -64,8 +64,6 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -94,8 +92,7 @@ import xyz.serenitty.silo.backup.passwordStrength
 import xyz.serenitty.silo.backup.readAtMost
 import xyz.serenitty.silo.services.IShelterService
 import xyz.serenitty.silo.services.ShelterService
-import xyz.serenitty.silo.ui.theme.GlassSurface
-import xyz.serenitty.silo.ui.theme.glassSource
+import xyz.serenitty.silo.ui.theme.DialogSurface
 import xyz.serenitty.silo.util.ApplicationInfoWrapper
 import xyz.serenitty.silo.util.LocalStorageManager
 import java.io.IOException
@@ -463,14 +460,8 @@ fun BackupScreen(workService: IShelterService, workAvailable: Boolean, onBack: (
     val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), state::read)
     val chooseFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree(), state::chooseFolder)
     val configured = state.folder != null && state.hasPassword
-    val hazeState = rememberHazeState()
-    AppearanceScaffold(R.string.backups, hazeState, onBack) { padding ->
-        LazyColumn(
-            Modifier
-                .fillMaxSize()
-                .glassSource(hazeState, MaterialTheme.colorScheme.background),
-            contentPadding = padding,
-        ) {
+    AppearanceScaffold(R.string.backups, onBack) { padding ->
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
             if (!workAvailable) item { BackupErrorCard(stringResource(R.string.backup_work_disconnected), null) }
             item { SectionHeader(R.string.backup_manual) }
             item {
@@ -517,7 +508,7 @@ fun BackupScreen(workService: IShelterService, workAvailable: Boolean, onBack: (
             }
         }
     }
-    BackupDialogs(state, hazeState) { exportFile.launch(exportFileName()) }
+    BackupDialogs(state) { exportFile.launch(exportFileName()) }
 }
 
 private fun exportFileName() =
@@ -564,10 +555,10 @@ private fun BackupErrorCard(message: String, time: String?) {
 }
 
 @Composable
-private fun BackupDialogs(state: BackupState, hazeState: HazeState, onSaveExport: () -> Unit) {
+private fun BackupDialogs(state: BackupState, onSaveExport: () -> Unit) {
     state.busy?.let { progress ->
         BasicAlertDialog(onDismissRequest = {}) {
-            GlassSurface(hazeState, RoundedCornerShape(28.dp), ownWindow = true) {
+            DialogSurface(RoundedCornerShape(28.dp)) {
                 Column(Modifier.padding(24.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator()
@@ -587,22 +578,21 @@ private fun BackupDialogs(state: BackupState, hazeState: HazeState, onSaveExport
     val close = { state.dialog = null }
     when (val dialog = state.dialog) {
         null -> Unit
-        BackupDialog.Export -> PasswordDialog(hazeState, R.string.backup_export_title, R.string.backup_export_action,
+        BackupDialog.Export -> PasswordDialog(R.string.backup_export_title, R.string.backup_export_action,
             allowPlain = true, onDismiss = close, onConfirm = state::prepareExport)
         BackupDialog.SaveExport -> LaunchedEffect(dialog) {
             state.dialog = null
             onSaveExport()
         }
-        BackupDialog.AutomaticPassword -> PasswordDialog(hazeState, R.string.backup_automatic_password_title,
+        BackupDialog.AutomaticPassword -> PasswordDialog(R.string.backup_automatic_password_title,
             R.string.backup_save, allowPlain = false, onDismiss = close) { state.savePassword(it!!) }
-        is BackupDialog.ImportPassword -> UnlockDialog(hazeState, dialog.wrong, onDismiss = state::cancelImport, onConfirm = state::unlock)
-        is BackupDialog.ImportPreview -> ImportPreviewDialog(hazeState, dialog.preview, dialog.plan, onDismiss = close) {
+        is BackupDialog.ImportPassword -> UnlockDialog(dialog.wrong, onDismiss = state::cancelImport, onConfirm = state::unlock)
+        is BackupDialog.ImportPreview -> ImportPreviewDialog(dialog.preview, dialog.plan, onDismiss = close) {
             state.applyBackup(dialog.plan, it)
         }
         is BackupDialog.Imported -> {
             val clonable = dialog.clonable
             SiloDialog(
-                hazeState,
                 title = stringResource(R.string.backup_imported),
                 text = AnnotatedString(importedText(dialog)),
                 dismissLabel = stringResource(if (clonable.isEmpty()) android.R.string.ok else R.string.backup_not_now),
@@ -615,7 +605,6 @@ private fun BackupDialogs(state: BackupState, hazeState: HazeState, onSaveExport
             )
         }
         BackupDialog.TurnOff -> SiloDialog(
-            hazeState,
             title = null,
             text = AnnotatedString(stringResource(R.string.backup_turn_off_confirm)),
             dismissLabel = stringResource(android.R.string.cancel),
@@ -624,7 +613,7 @@ private fun BackupDialogs(state: BackupState, hazeState: HazeState, onSaveExport
             onConfirm = state::turnOff,
         )
         is BackupDialog.Message -> SiloDialog(
-            hazeState, title = null, text = AnnotatedString(dialog.text),
+            title = null, text = AnnotatedString(dialog.text),
             dismissLabel = stringResource(android.R.string.ok), onDismiss = close,
         )
     }
@@ -633,7 +622,6 @@ private fun BackupDialogs(state: BackupState, hazeState: HazeState, onSaveExport
 /** Shows what the import changes; each sharing it would widen applies only if the user checks it. */
 @Composable
 private fun ImportPreviewDialog(
-    hazeState: HazeState,
     preview: BackupPreview,
     plan: ImportPlan,
     onDismiss: () -> Unit,
@@ -641,7 +629,6 @@ private fun ImportPreviewDialog(
 ) {
     var allowed by remember { mutableStateOf(emptySet<Sharing>()) }
     FormDialog(
-        hazeState,
         R.string.backup_preview_title,
         confirmLabel = stringResource(R.string.backup_import_action),
         confirmEnabled = true,
@@ -748,10 +735,9 @@ private fun importedText(dialog: BackupDialog.Imported): String {
     return lines.joinToString("\n\n")
 }
 
-/** A dialog with form content on a glass surface; the content scrolls when space runs out. */
+/** The form content scrolls when space runs out. */
 @Composable
 private fun FormDialog(
-    hazeState: HazeState,
     @StringRes title: Int,
     confirmLabel: String,
     confirmEnabled: Boolean,
@@ -762,7 +748,7 @@ private fun FormDialog(
 ) {
     val policy = if (secure) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit
     BasicAlertDialog(onDismissRequest = onDismiss, properties = DialogProperties(securePolicy = policy)) {
-        GlassSurface(hazeState, RoundedCornerShape(28.dp), ownWindow = true) {
+        DialogSurface(RoundedCornerShape(28.dp)) {
             Column(Modifier.padding(24.dp)) {
                 Text(stringResource(title), style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface)
@@ -801,7 +787,6 @@ private fun DialogNote(text: String, error: Boolean = false) {
  */
 @Composable
 private fun PasswordDialog(
-    hazeState: HazeState,
     @StringRes title: Int,
     @StringRes confirmLabel: Int,
     allowPlain: Boolean,
@@ -815,7 +800,6 @@ private fun PasswordDialog(
     var plainWarning by remember { mutableStateOf(false) }
     val mismatch = confirmation.text.isNotEmpty() && !confirmation.text.contentEquals(password.text)
     FormDialog(
-        hazeState,
         title,
         confirmLabel = stringResource(if (plain) R.string.backup_export_plain_action else confirmLabel),
         confirmEnabled = plain || password.text.isNotEmpty() && password.text.contentEquals(confirmation.text),
@@ -843,7 +827,6 @@ private fun PasswordDialog(
     }
     if (plainWarning) {
         SiloDialog(
-            hazeState,
             title = stringResource(R.string.backup_plain_warning_title),
             text = textResource(R.string.backup_plain_warning),
             dismissLabel = stringResource(android.R.string.cancel),
@@ -875,10 +858,9 @@ internal fun CheckRow(text: String, checked: Boolean, onChange: (Boolean) -> Uni
 private val STRENGTH = intArrayOf(R.string.backup_strength_weak, R.string.backup_strength_fair, R.string.backup_strength_strong)
 
 @Composable
-private fun UnlockDialog(hazeState: HazeState, wrong: Boolean, onDismiss: () -> Unit, onConfirm: (CharArray) -> Unit) {
+private fun UnlockDialog(wrong: Boolean, onDismiss: () -> Unit, onConfirm: (CharArray) -> Unit) {
     val password = remember { TextFieldState() }
     FormDialog(
-        hazeState,
         R.string.backup_import_password_title,
         confirmLabel = stringResource(R.string.backup_unlock),
         confirmEnabled = password.text.isNotEmpty(),

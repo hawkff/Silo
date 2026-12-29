@@ -24,7 +24,7 @@
     <string name="glass_rim">Rim brightness</string>
     <string name="glass_tint">Tint from colors</string>
     <string name="glass_tint_summary">Tint the glass with the accent color</string>
-    <string name="glass_fallback_note">Blur needs Android 13 or later. With battery saver on or animations off, Silo draws a plain tinted surface instead.</string>
+    <string name="glass_fallback_note">Blur needs Android 12 or later. Android 13 adds a lens around the profile switcher. Silo turns off blur when you enable battery saver or disable animations.</string>
     <string name="glass_preview">Glass preview</string>
     <string name="value_percent">%1$d%%</string>
     <string name="value_dp">%1$d dp</string>

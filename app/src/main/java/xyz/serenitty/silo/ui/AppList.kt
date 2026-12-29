@@ -45,6 +45,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,9 +68,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import dev.chrisbanes.haze.HazeState
 import xyz.serenitty.silo.R
-import xyz.serenitty.silo.ui.theme.GlassSurface
+import xyz.serenitty.silo.ui.theme.DialogSurface
 import xyz.serenitty.silo.util.ApplicationInfoWrapper
 
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -85,7 +85,6 @@ fun AppList(
     settled: Boolean,
     contentPadding: PaddingValues,
     snackbar: SnackbarHostState,
-    hazeState: HazeState,
     onOpenPermissions: (ApplicationInfoWrapper) -> Unit,
 ) {
     // Selection belongs to this page; it ends when the page leaves the pager.
@@ -153,9 +152,9 @@ fun AppList(
             }
         }
     }
-    list.menu?.let { AppMenuSheet(list, it, hazeState, onOpenPermissions) }
+    list.menu?.let { AppMenuSheet(list, it, onOpenPermissions) }
     list.cloneChoice?.let { apps ->
-        InstallChoiceDialog(hazeState,
+        InstallChoiceDialog(
             if (apps.size == 1) stringResource(R.string.install_in_work_title, apps[0].displayLabel)
             else pluralStringResource(R.plurals.install_in_work_title, apps.size, apps.size),
             onDismiss = { list.cloneChoice = null }) { allowed -> list.startClone(apps, !allowed) }
@@ -163,7 +162,6 @@ fun AppList(
     list.copyWarning?.let { app ->
         var allowed by remember(app) { mutableStateOf(true) }
         SiloDialog(
-            hazeState,
             title = stringResource(R.string.copy_confirm_title, app.displayLabel),
             text = textResource(R.string.copy_confirm_text),
             dismissLabel = stringResource(R.string.cancel),
@@ -175,7 +173,6 @@ fun AppList(
     }
     list.restartFreezeWarning?.let { app ->
         SiloDialog(
-            hazeState,
             title = stringResource(R.string.restart_freeze_confirm_title, app.displayLabel),
             text = textResource(R.string.restart_freeze_confirm_text),
             dismissLabel = stringResource(R.string.cancel),
@@ -186,7 +183,6 @@ fun AppList(
     }
     list.miuiCloneWarning?.let { apps ->
         SiloDialog(
-            hazeState,
             title = null,
             text = textResource(R.string.miui_cannot_clone),
             dismissLabel = stringResource(android.R.string.ok),
@@ -199,10 +195,9 @@ fun AppList(
 
 /** Asks before an app comes to Work, with the choice whether it gets network access. */
 @Composable
-fun InstallChoiceDialog(hazeState: HazeState, title: String, onDismiss: () -> Unit, onInstall: (allowNetwork: Boolean) -> Unit) {
+fun InstallChoiceDialog(title: String, onDismiss: () -> Unit, onInstall: (allowNetwork: Boolean) -> Unit) {
     var allowed by remember { mutableStateOf(true) }
     SiloDialog(
-        hazeState,
         title = title,
         text = textResource(R.string.install_in_work_text),
         dismissLabel = stringResource(R.string.cancel),
@@ -214,10 +209,18 @@ fun InstallChoiceDialog(hazeState: HazeState, title: String, onDismiss: () -> Un
 }
 
 @Composable
-private fun AppRow(list: AppListState, app: ApplicationInfoWrapper, defaultIcon: ImageBitmap) {
-    LaunchedEffect(app.packageName, list.iconGeneration) { list.loadIcon(app) }
-    val bitmap = list.icons[app.packageName]
+private fun AppRowIcon(list: AppListState, app: ApplicationInfoWrapper, defaultIcon: ImageBitmap) {
+    // The shared icon map changes whenever any package's icon arrives.
+    val bitmap by remember(list, app.packageName) { derivedStateOf { list.icons[app.packageName] } }
+    if (bitmap == null) {
+        LaunchedEffect(list, app.packageName, list.iconGeneration) { list.loadIcon(app) }
+    }
     val icon = remember(bitmap) { bitmap?.asImageBitmap() } ?: defaultIcon
+    Image(icon, contentDescription = null, modifier = Modifier.size(48.dp))
+}
+
+@Composable
+private fun AppRow(list: AppListState, app: ApplicationInfoWrapper, defaultIcon: ImageBitmap) {
     val order = if (list.selecting) list.selection.indexOfFirst { it.packageName == app.packageName } + 1 else 0
     val colors = MaterialTheme.colorScheme
     val background = when {
@@ -242,19 +245,19 @@ private fun AppRow(list: AppListState, app: ApplicationInfoWrapper, defaultIcon:
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Image(icon, contentDescription = null, modifier = Modifier.size(48.dp))
+        AppRowIcon(list, app, defaultIcon)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 if (app.isHidden) stringResource(R.string.list_item_disabled, app.displayLabel) else app.displayLabel,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleMedium,
                 color = primaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 app.packageName,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = secondaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -281,7 +284,6 @@ private fun AppRow(list: AppListState, app: ApplicationInfoWrapper, defaultIcon:
 private fun AppMenuSheet(
     list: AppListState,
     menu: AppMenu,
-    hazeState: HazeState,
     onOpenPermissions: (ApplicationInfoWrapper) -> Unit,
 ) {
     ModalBottomSheet(
@@ -293,7 +295,7 @@ private fun AppMenuSheet(
         // The surface reaches the screen bottom; its content keeps clear of the navigation bar.
         contentWindowInsets = { BottomSheetDefaults.modalWindowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) },
     ) {
-        GlassSurface(hazeState, SheetShape, ownWindow = true) {
+        DialogSurface(SheetShape) {
             Column(
                 Modifier
                     .fillMaxWidth()
