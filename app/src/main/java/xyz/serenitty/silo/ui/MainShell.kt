@@ -104,6 +104,7 @@ import xyz.serenitty.silo.ui.theme.GlassSurface
 import xyz.serenitty.silo.ui.theme.SiloTheme
 import xyz.serenitty.silo.ui.theme.glassBarColors
 import xyz.serenitty.silo.ui.theme.glassSource
+import xyz.serenitty.silo.ui.theme.profileIndicatorColors
 import xyz.serenitty.silo.ui.theme.rememberGlassBackdrop
 import xyz.serenitty.silo.util.ApplicationInfoWrapper
 
@@ -483,7 +484,7 @@ internal fun ProfileBar(
         GlassSurface(backdrop, Modifier.widthIn(max = 296.dp), floating = true) {
             Row(
                 Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup().padding(6.dp).drawWithCache {
-                    val fill = Brush.verticalGradient(listOf(colors.primaryContainer, colors.secondaryContainer))
+                    val fill = Brush.verticalGradient(colors.profileIndicatorColors())
                     val radius = CornerRadius(size.height / 2)
                     val half = size.width / 2
                     onDrawBehind {

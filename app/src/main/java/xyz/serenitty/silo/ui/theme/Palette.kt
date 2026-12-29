@@ -137,6 +137,10 @@ fun PaletteSeeds.toColorScheme(): ColorScheme {
     )
 }
 
+// The indicator slides under both labels, so its colors must work with onSurface throughout the swipe.
+internal fun ColorScheme.profileIndicatorColors() =
+    listOf(primaryContainer, secondaryContainer).map { readable(it, onSurface, AA_TEXT) }
+
 /** Black backgrounds and surfaces; containers keep their tone so they stay distinguishable. */
 fun ColorScheme.pureBlack(): ColorScheme = copy(
     background = Color.Black,
