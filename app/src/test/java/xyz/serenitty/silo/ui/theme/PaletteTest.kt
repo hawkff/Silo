@@ -102,9 +102,15 @@ class PaletteTest {
 
     @Test
     fun profileLabelsStayReadableAsTheIndicatorSlidesUnderThem() {
-        for ((name, c) in fixedSchemes()) {
-            assertContrast("$name selected top", c.onSurface, c.primaryContainer)
-            assertContrast("$name selected bottom", c.onSurface, c.secondaryContainer)
+        val dark = Palette.MATERIAL_YOU.seeds(dark = true).toColorScheme().copy(
+            onSurface = Color.White, primaryContainer = Color(0xFFA8A0C2), secondaryContainer = Color(0xFFA7A4B8),
+        )
+        val light = Palette.MATERIAL_YOU.seeds(dark = false).toColorScheme().copy(
+            onSurface = Color.Black, primaryContainer = Color(0xFF464056), secondaryContainer = Color(0xFF565060),
+        )
+        val schemes = fixedSchemes() + mapOf("high contrast dark" to dark, "high contrast light" to light)
+        for ((name, c) in schemes) {
+            for (stop in c.profileIndicatorColors()) assertContrast("$name indicator", c.onSurface, stop)
         }
     }
 
