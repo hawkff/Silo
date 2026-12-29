@@ -4,6 +4,11 @@ import android.animation.ValueAnimator
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsEnabled
@@ -18,9 +23,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.AndroidJUnit4
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -66,6 +74,23 @@ class GlassScreenTest {
     }
 
     @Test
+    fun largeTextKeepsBothProfileTargetsTheSameHeight() {
+        compose.setContent {
+            SiloTheme {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+                    Box(Modifier.width(240.dp)) {
+                        ProfileBar(null, workTab = false, progress = { 0f }, onSelect = {})
+                    }
+                }
+            }
+        }
+        val personal = compose.onNodeWithText("Personal").assertIsSelected().fetchSemanticsNode().boundsInRoot
+        val work = compose.onNodeWithText("Work").fetchSemanticsNode().boundsInRoot
+        assertEquals(personal.height, work.height, 1f)
+        assertTrue(personal.height >= with(compose.density) { 48.dp.toPx() } - 1f)
+    }
+
+    @Test
     fun optionsAppearWhenGlassIsEnabledAndThePreviewStaysOperable() {
         compose.setContent { SiloTheme { GlassScreen(onBack = {}) } }
 
@@ -84,14 +109,14 @@ class GlassScreenTest {
 
     @Test
     fun withBlurAtZeroTheNoteGivesTheFallbackOpacityAndBlurStaysAdjustable() {
-        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
         settings.glassEnabled = true
         settings.glassOpacity = 0
         settings.glassBlur = 0
         withAnimatorScale("1") {
             compose.setContent { SiloTheme { GlassScreen(onBack = {}) } }
-            // The fallback fill draws at 91% or more; the stored 0% stays as set.
-            val note = "Without blur, bars draw at 91% to keep text readable over sharp content."
+            // The stored 0% stays as set.
+            val note = "Without blur, bars draw at 97% to keep text readable over sharp content."
             scrollTo(hasText(note))
             compose.onNodeWithText(note).assertExists()
             scrollTo(hasContentDescription("Blur"))

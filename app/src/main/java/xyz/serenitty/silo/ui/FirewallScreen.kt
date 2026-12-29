@@ -35,7 +35,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import xyz.serenitty.silo.R
@@ -43,7 +42,6 @@ import xyz.serenitty.silo.firewall.Firewall
 import xyz.serenitty.silo.firewall.FirewallPairingService
 import xyz.serenitty.silo.services.IShelterService
 import xyz.serenitty.silo.services.ShelterService
-import xyz.serenitty.silo.ui.theme.glassSource
 import xyz.serenitty.silo.util.Utility
 
 /** Sets up the firewall's helper and turns the firewall on again after a restart. */
@@ -73,14 +71,8 @@ fun FirewallScreen(workService: IShelterService?, onTurnOn: () -> Unit, onBack: 
         }
     }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { startPairing(activity) }
-    val hazeState = rememberHazeState()
-    AppearanceScaffold(R.string.firewall, hazeState, onBack) { padding ->
-        LazyColumn(
-            Modifier
-                .fillMaxSize()
-                .glassSource(hazeState, MaterialTheme.colorScheme.background),
-            contentPadding = padding,
-        ) {
+    AppearanceScaffold(R.string.firewall, onBack) { padding ->
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
             item { Note(stringResource(R.string.firewall_about)) }
             item { Note(stringResource(R.string.firewall_limits)) }
             if (!Firewall.supported) {

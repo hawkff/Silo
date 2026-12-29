@@ -49,7 +49,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +57,6 @@ import kotlinx.coroutines.withContext
 import xyz.serenitty.silo.R
 import xyz.serenitty.silo.backup.AutomaticBackups
 import xyz.serenitty.silo.services.IShelterService
-import xyz.serenitty.silo.ui.theme.glassSource
 import xyz.serenitty.silo.util.ApplicationInfoWrapper
 import xyz.serenitty.silo.util.SettingsManager
 import xyz.serenitty.silo.util.StrictIsolation
@@ -299,14 +297,8 @@ fun SecurityScreen(workService: IShelterService, onBack: () -> Unit, onDisconnec
         state.read()
         onPauseOrDispose { }
     }
-    val hazeState = rememberHazeState()
-    AppearanceScaffold(R.string.work_security, hazeState, onBack) { padding ->
-        LazyColumn(
-            Modifier
-                .fillMaxSize()
-                .glassSource(hazeState, MaterialTheme.colorScheme.background),
-            contentPadding = padding,
-        ) {
+    AppearanceScaffold(R.string.work_security, onBack) { padding ->
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
             if (state.readOnce && !state.available) item { Note(stringResource(R.string.work_security_unavailable)) }
             item { SectionHeader(R.string.work_security_restrictions) }
             item {
@@ -417,7 +409,6 @@ fun SecurityScreen(workService: IShelterService, onBack: () -> Unit, onDisconnec
     }
     state.isolationRequest?.let { enable ->
         SiloDialog(
-            hazeState,
             title = stringResource(if (enable) R.string.strict_isolation_enable else R.string.strict_isolation_disable),
             text = textResource(if (enable) R.string.strict_isolation_confirm else R.string.strict_isolation_restore_summary),
             dismissLabel = stringResource(R.string.cancel),
@@ -430,7 +421,6 @@ fun SecurityScreen(workService: IShelterService, onBack: () -> Unit, onDisconnec
         // The choice goes with the app in one change, so Work is never without lockdown in between.
         var lockdown by remember(app) { mutableStateOf(state.vpnLockdown == IShelterService.VPN_LOCKDOWN_ON) }
         SiloDialog(
-            hazeState,
             title = stringResource(R.string.always_on_vpn_confirm_title, app.displayLabel),
             text = AnnotatedString(stringResource(R.string.always_on_vpn_confirm_text, app.packageName)),
             dismissLabel = stringResource(R.string.cancel),
@@ -442,7 +432,6 @@ fun SecurityScreen(workService: IShelterService, onBack: () -> Unit, onDisconnec
     }
     state.calendarCandidate?.let { app ->
         SiloDialog(
-            hazeState,
             title = stringResource(R.string.work_calendar_confirm_title, app.displayLabel),
             text = AnnotatedString(stringResource(R.string.work_calendar_confirm_text, app.packageName, app.displayLabel)),
             dismissLabel = stringResource(R.string.cancel),
@@ -456,7 +445,6 @@ fun SecurityScreen(workService: IShelterService, onBack: () -> Unit, onDisconnec
     }
     if (state.watcherNeedsNotifications) {
         SiloDialog(
-            hazeState,
             title = null,
             text = textResource(R.string.permission_watcher_needs_notifications),
             dismissLabel = stringResource(android.R.string.ok),

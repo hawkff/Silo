@@ -54,13 +54,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.rememberHazeState
 import xyz.serenitty.silo.R
 import xyz.serenitty.silo.ui.theme.AppearanceSettings
 import xyz.serenitty.silo.ui.theme.GlassSurface
 import xyz.serenitty.silo.ui.theme.glassSource
 import xyz.serenitty.silo.ui.theme.glassBarColors
+import xyz.serenitty.silo.ui.theme.rememberGlassBackdrop
 import xyz.serenitty.silo.ui.theme.Palette
 import xyz.serenitty.silo.ui.theme.ThemeMode
 import xyz.serenitty.silo.ui.theme.colorScheme
@@ -75,14 +74,8 @@ internal const val DISABLED_ALPHA = 0.38f
 fun AppearanceScreen(onBack: () -> Unit, onOpenAppIcon: () -> Unit, onOpenGlass: () -> Unit) {
     val context = LocalContext.current
     val settings = AppearanceSettings.get(context)
-    val hazeState = rememberHazeState()
-    AppearanceScaffold(R.string.appearance, hazeState, onBack) { padding ->
-        LazyColumn(
-            Modifier
-                .fillMaxSize()
-                .glassSource(hazeState, MaterialTheme.colorScheme.background),
-            contentPadding = padding,
-        ) {
+    AppearanceScaffold(R.string.appearance, onBack) { padding ->
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
             item { SectionHeader(R.string.appearance_theme) }
             item { ModeSelector(settings) }
             item { PaletteSelector(settings) }
@@ -108,17 +101,18 @@ fun AppearanceScreen(onBack: () -> Unit, onOpenAppIcon: () -> Unit, onOpenGlass:
     }
 }
 
-/** A screen under Appearance: a glass top bar with a back button over content marked with [hazeState]. */
+/** A glass top bar with a back button over the screen content. */
 @Composable
 internal fun AppearanceScaffold(
     @StringRes title: Int,
-    hazeState: HazeState,
     onBack: () -> Unit,
+    scrollUnderBar: Boolean = true,
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val backdrop = if (scrollUnderBar) rememberGlassBackdrop() else null
     Scaffold(
         topBar = {
-            GlassSurface(hazeState, BarShape) {
+            GlassSurface(backdrop) {
                 TopAppBar(
                     title = { Text(stringResource(title)) },
                     navigationIcon = {
@@ -130,8 +124,11 @@ internal fun AppearanceScaffold(
                 )
             }
         },
-        content = content,
-    )
+    ) { padding ->
+        Box(Modifier.fillMaxSize().glassSource(backdrop, MaterialTheme.colorScheme.background)) {
+            content(padding)
+        }
+    }
 }
 
 @Composable

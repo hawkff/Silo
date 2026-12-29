@@ -29,7 +29,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -38,7 +37,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import xyz.serenitty.silo.R
 import xyz.serenitty.silo.services.IShelterService
-import xyz.serenitty.silo.ui.theme.glassSource
 import xyz.serenitty.silo.util.WorkSecurity
 
 /** A runtime permission of a work app: its policy grant state and whether Android grants it now. */
@@ -116,14 +114,8 @@ fun AppPermissionsScreen(workService: IShelterService?, packageName: String, app
         val loading = scope.launch(Dispatchers.Main.immediate) { calls.withLock { load() } }
         onPauseOrDispose { loading.cancel() }
     }
-    val hazeState = rememberHazeState()
-    AppearanceScaffold(R.string.app_permissions, hazeState, onBack) { padding ->
-        LazyColumn(
-            Modifier
-                .fillMaxSize()
-                .glassSource(hazeState, MaterialTheme.colorScheme.background),
-            contentPadding = padding,
-        ) {
+    AppearanceScaffold(R.string.app_permissions, onBack) { padding ->
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
             item {
                 // The package ID tells apart apps that use the same name.
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp).semantics(mergeDescendants = true) { heading() }) {

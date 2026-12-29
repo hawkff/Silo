@@ -35,11 +35,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import dev.chrisbanes.haze.rememberHazeState
 import xyz.serenitty.silo.R
 import xyz.serenitty.silo.backup.AutomaticBackups
 import xyz.serenitty.silo.services.IShelterService
-import xyz.serenitty.silo.ui.theme.glassSource
 import xyz.serenitty.silo.util.SettingsManager
 import xyz.serenitty.silo.util.Utility
 
@@ -288,14 +286,8 @@ fun SettingsScreen(
         state.onResume()
         onPauseOrDispose { }
     }
-    val hazeState = rememberHazeState()
-    AppearanceScaffold(R.string.settings, hazeState, onBack) { padding ->
-        LazyColumn(
-            Modifier
-                .fillMaxSize()
-                .glassSource(hazeState, MaterialTheme.colorScheme.background),
-            contentPadding = padding,
-        ) {
+    AppearanceScaffold(R.string.settings, onBack) { padding ->
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
             item { SectionHeader(R.string.settings_interaction) }
             if (state.isolated) item { Note(stringResource(R.string.strict_isolation_locked)) }
             item {
@@ -360,7 +352,6 @@ fun SettingsScreen(
     }
     state.accessRequest?.let { request ->
         SiloDialog(
-            hazeState,
             title = null,
             text = textResource(request.message),
             dismissLabel = stringResource(android.R.string.cancel),

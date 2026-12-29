@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.AndroidJUnit4
-import dev.chrisbanes.haze.rememberHazeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -52,7 +51,7 @@ class GlassSurfaceTest {
 
     @Test
     fun blurredGlassHidesTheSharpContentBehindIt() {
-        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
         withAnimatorScale("1") { assertEquals(true, drawGlassBarOverALine()) }
     }
 
@@ -65,9 +64,9 @@ class GlassSurfaceTest {
 
     @Test
     fun glassWithZeroBlurUsesTheStrictFill() {
-        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
         // Real glass at 0 dp would leave the sharp line under a tint chosen for blurred content.
-        withAnimatorScale("1") { drawGlassBarOverALine(blur = 0, maxUnderBar = STRICT_FILL_MAX) }
+        withAnimatorScale("1") { assertEquals(false, drawGlassBarOverALine(blur = 0, maxUnderBar = STRICT_FILL_MAX)) }
     }
 
     @Test
@@ -89,7 +88,7 @@ class GlassSurfaceTest {
             var blurred: Boolean? = null
             compose.setContent {
                 SiloTheme {
-                    blurred = rememberFullGlassAvailable()
+                    blurred = LocalGlassBlurAvailable.current
                     GlassScreen(onBack = {})
                 }
             }
@@ -111,39 +110,50 @@ class GlassSurfaceTest {
     private fun drawGlassBarOverALine(blur: Int = 20, maxUnderBar: Float = 0.5f, ownWindow: Boolean = false): Boolean? {
         val previous = listOf(settings.glassEnabled, settings.glassTint)
         val previousBlur = settings.glassBlur
+        val previousOpacity = settings.glassOpacity
+        settings.glassOpacity = 0
         settings.glassEnabled = true
         settings.glassTint = false
         settings.glassBlur = blur
         try {
             var blurred: Boolean? = null
             compose.setContent {
-                MaterialTheme(colorScheme = darkColorScheme()) {
-                    blurred = rememberFullGlassAvailable()
-                    val hazeState = rememberHazeState()
-                    Box(Modifier.size(240.dp, SCENE_HEIGHT).testTag(SCENE)) {
-                        Box(Modifier.fillMaxSize().glassSource(hazeState, Color.Black)) {
-                            Line(LINE_UNDER_BAR)
-                            Line(LINE_OUTSIDE_BAR)
+                SiloTheme {
+                    val backdrop = rememberGlassBackdrop()
+                    blurred = backdrop != null
+                    MaterialTheme(colorScheme = darkColorScheme()) {
+                        Box(Modifier.size(240.dp, SCENE_HEIGHT).testTag(SCENE)) {
+                            Box(Modifier.fillMaxSize().glassSource(backdrop, Color.Black)) {
+                                Line(LINE_UNDER_BAR)
+                                Line(LINE_OUTSIDE_BAR)
+                            }
+                            val bar = Modifier.fillMaxWidth().height(BAR_HEIGHT)
+                            if (ownWindow) DialogSurface(RoundedCornerShape(0.dp), bar) {}
+                            else GlassSurface(backdrop, bar) {}
                         }
-                        GlassSurface(hazeState, RoundedCornerShape(0.dp), Modifier.fillMaxWidth().height(BAR_HEIGHT), ownWindow) {}
                     }
                 }
             }
             // Glass samples the source on a later frame than the one that first draws it.
             val deadline = SystemClock.uptimeMillis() + 3_000
             var scene: PixelMap
+            var haloReady: Boolean
             do {
                 compose.waitForIdle()
                 scene = compose.onNodeWithTag(SCENE).captureToImage().toPixelMap()
-            } while (brightestOnLine(scene, LINE_UNDER_BAR) >= maxUnderBar && SystemClock.uptimeMillis() < deadline)
+                haloReady = ownWindow || blurred != true ||
+                    brightestOnLine(scene, LINE_UNDER_BAR - 8.dp) > brightestOnLine(scene, 4.dp)
+            } while ((!haloReady || brightestOnLine(scene, LINE_UNDER_BAR) >= maxUnderBar) && SystemClock.uptimeMillis() < deadline)
             assertTrue("the line outside the bar is drawn", brightestOnLine(scene, LINE_OUTSIDE_BAR) > 0.9f)
             val underBar = brightestOnLine(scene, LINE_UNDER_BAR)
             assertTrue("the line under the bar shows through at $underBar", underBar < maxUnderBar)
+            assertTrue("the blur spreads light beyond the line", haloReady)
             return blurred
         } finally {
             settings.glassEnabled = previous[0]
             settings.glassTint = previous[1]
             settings.glassBlur = previousBlur
+            settings.glassOpacity = previousOpacity
         }
     }
 
@@ -192,7 +202,7 @@ class GlassSurfaceTest {
         val LINE_UNDER_BAR = 30.dp
         val LINE_OUTSIDE_BAR = 120.dp
 
-        // The strict fill is at least 91% opaque, so a white line adds at most 9% over a dark surface.
-        const val STRICT_FILL_MAX = 0.25f
+        // A white line can add at most 3% over the dark surface.
+        const val STRICT_FILL_MAX = 0.16f
     }
 }
